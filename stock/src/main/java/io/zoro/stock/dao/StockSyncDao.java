@@ -85,6 +85,19 @@ public interface StockSyncDao extends BaseDao {
 
     void updateAnnouncementField(long id, String fieldName, Object fieldValue);
 
+    /*################################## repair (step 3) ##################################*/
+
+    /// Bulk delete all candles of the given stocks. Candle columns are `updatable = false`, so
+    /// repairing mis-mapped / missing candle fields requires a delete followed by a re-pull.
+    void deleteCandlesByStocks(List<Long> stockIds);
+
+    /// Bulk delete company profiles of the given stocks so the company phase re-fetches them.
+    void deleteCompaniesByStocks(List<Long> stockIds);
+
+    /// Bulk delete business intro and segment rows of the given stocks so the business phase
+    /// re-fetches them with the provider-correct field mapping.
+    void deleteBusinessByStocks(List<Long> stockIds);
+
     /*################################## checkpoint ##################################*/
 
     StockSyncCheckpoint findCheckpoint(SyncTaskType taskType, String targetKey);

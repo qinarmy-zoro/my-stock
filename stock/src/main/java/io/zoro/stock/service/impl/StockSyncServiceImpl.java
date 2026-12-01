@@ -7,6 +7,7 @@ import io.zoro.stock.dao.StockSyncDao;
 import io.zoro.stock.dao.impl.StockSyncDaoImpl;
 import io.zoro.stock.domain.*;
 import io.zoro.stock.service.StockSyncService;
+import io.zoro.stock.service.SyncPipelineService;
 import io.zoro.stock.service.SyncSummary;
 import io.zoro.stock.support.AkToolsClient;
 import io.zoro.stock.support.AkToolsProperties;
@@ -55,7 +56,7 @@ import java.util.regex.Pattern;
 /// Each phase loads existing unique keys before inserting, so re-running never duplicates rows.
 /// Per-stock failures are isolated and appended to the run summary.
 @Service("stockSyncService")
-public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService {
+public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService, SyncPipelineService {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSyncServiceImpl.class);
 
@@ -173,6 +174,64 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     public List<StockSyncCheckpoint> queryCheckpoints() {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                 _ -> this.dao.queryCheckpoints());
+    }
+
+    /*################################## pipeline (startup three-step) ##################################*/
+
+    @Override
+    public boolean isRunning() {
+        return this.lastSummary.get().running;
+    }
+
+    @Override
+    public List<Stock> allStocks() {
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.dao.queryAllStocks());
+    }
+
+    @Override
+    public void syncMarketListAndBoard(SyncSummary summary) {
+        syncStockList(summary);
+        syncBoardPhase(summary);
+    }
+
+    @Override
+    public void runPerStockPhases(List<Stock> stocks, SyncSummary summary) {
+        syncCompanyPhase(stocks, summary);
+        syncCandlePhase(stocks, summary);
+        syncBusinessPhase(stocks, summary);
+        syncCapitalPhase(stocks, summary);
+        syncAnnouncementPhase(stocks, summary);
+    }
+
+    @Override
+    public void runCompanyPhase(List<Stock> stocks, SyncSummary summary) {
+        syncCompanyPhase(stocks, summary);
+    }
+
+    @Override
+    public void runCandlePhase(List<Stock> stocks, SyncSummary summary) {
+        syncCandlePhase(stocks, summary);
+    }
+
+    @Override
+    public void runBusinessPhase(List<Stock> stocks, SyncSummary summary) {
+        syncBusinessPhase(stocks, summary);
+    }
+
+    @Override
+    public void downloadPendingPdfs(int batchSize) {
+        downloadPdfs(batchSize);
+    }
+
+    @Override
+    public void publishSummary(SyncSummary summary) {
+        this.lastSummary.set(summary);
+    }
+
+    @Override
+    public void submitSyncTask(Runnable task) {
+        this.fullSyncExecutor.submit(task);
     }
 
     /*################################## full sync ##################################*/
@@ -459,7 +518,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 candle.amplitude = AkToolsClient.decimal(row, "振幅");
                 candle.chgPct = AkToolsClient.decimal(row, "涨跌幅");
                 candle.changeAmount = AkToolsClient.decimal(row, "涨跌额");
-                candle.turnoverRate = AkToolsClient.decimal(row, "换手率", "turnover");
+                candle.turnoverRate = normalizeTurnover(row);
                 candles.add(candle);
             }
             if (!candles.isEmpty()) {
@@ -501,6 +560,25 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
+    /// Normalize turnover into a **percentage** regardless of the provider's representation.
+    ///
+    /// <p>Tencent `stock_zh_a_hist_tx` reports `turnover` as a ratio (0.0037 = 0.37 %), while
+    /// Eastmoney's `换手率` column already carries a percentage. Scale only the ratio form
+    /// (detected by the presence of the `turnover` key and absence of `换手率`) so the stored
+    /// `turnover_rate` is always a percentage.</p>
+    private static BigDecimal normalizeTurnover(Map<String, Object> row) {
+        final BigDecimal value;
+        value = AkToolsClient.decimal(row, "换手率", "turnover");
+        final BigDecimal result;
+        if (value == null) {
+            result = null;
+        } else {
+            final boolean ratio = row.containsKey("turnover") && !row.containsKey("换手率");
+            result = ratio ? value.multiply(HUNDRED) : value;
+        }
+        return result;
+    }
+
     /*################################## phase: business ##################################*/
 
     private void syncBusinessPhase(List<Stock> stocks, SyncSummary summary) {
@@ -537,7 +615,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                         if (reportDate == null || segmentName == null) {
                             continue;
                         }
-                        final String category = AkToolsClient.str(row, "分类", "分类方式");
+                        // `stock_zygc_em` carries the category in `分类类型` (e.g. 按地区分类);
+                        // `分类` / `分类方式` are older column names kept as fallbacks.
+                        final String category = AkToolsClient.str(row, "分类类型", "分类", "分类方式");
                         final SegmentType type = category != null
                                 && (category.contains("地区") || category.contains("区域"))
                                 ? SegmentType.REGION : SegmentType.PRODUCT;

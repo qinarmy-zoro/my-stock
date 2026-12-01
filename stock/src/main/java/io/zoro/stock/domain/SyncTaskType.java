@@ -33,6 +33,9 @@ public enum SyncTaskType {
     ANNOUNCEMENT,
 
     /// 公告 PDF
-    PDF
+    PDF,
+
+    /// 字段修复（步骤三：缺失/错映射字段的一次性修复，checkpoint 防重入）
+    FIELD_REPAIR
 
 }

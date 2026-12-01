@@ -1,6 +1,8 @@
 package io.zoro.stock.dao.impl;
 
+import io.army.criteria.Delete;
 import io.army.criteria.Select;
+import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSession;
 import io.army.session.SyncSessionContext;
@@ -290,6 +292,55 @@ public class StockSyncDaoImpl extends ArmyBaseDao implements StockSyncDao {
     @Override
     public void updateAnnouncementField(long id, String fieldName, Object fieldValue) {
         updateField(StockAnnouncement.class, id, fieldName, fieldValue);
+    }
+
+    /*################################## repair (step 3) ##################################*/
+
+    @Override
+    public void deleteCandlesByStocks(List<Long> stockIds) {
+        if (stockIds.isEmpty()) {
+            return;
+        }
+        final Delete stmt;
+        stmt = Postgres.singleDelete()
+                .deleteFrom(StockCandle_.T, AS, "t")
+                .where(StockCandle_.stockId.in(SQLs::rowParam, stockIds))
+                .asDelete();
+        session().update(stmt);
+    }
+
+    @Override
+    public void deleteCompaniesByStocks(List<Long> stockIds) {
+        if (stockIds.isEmpty()) {
+            return;
+        }
+        final Delete stmt;
+        stmt = Postgres.singleDelete()
+                .deleteFrom(StockCompany_.T, AS, "t")
+                .where(StockCompany_.stockId.in(SQLs::rowParam, stockIds))
+                .asDelete();
+        session().update(stmt);
+    }
+
+    @Override
+    public void deleteBusinessByStocks(List<Long> stockIds) {
+        if (stockIds.isEmpty()) {
+            return;
+        }
+        // Delete segments before the intro row (segments reference the business conceptually).
+        final Delete segmentStmt;
+        segmentStmt = Postgres.singleDelete()
+                .deleteFrom(StockBusinessSegment_.T, AS, "t")
+                .where(StockBusinessSegment_.stockId.in(SQLs::rowParam, stockIds))
+                .asDelete();
+        session().update(segmentStmt);
+
+        final Delete businessStmt;
+        businessStmt = Postgres.singleDelete()
+                .deleteFrom(StockBusiness_.T, AS, "t")
+                .where(StockBusiness_.stockId.in(SQLs::rowParam, stockIds))
+                .asDelete();
+        session().update(businessStmt);
     }
 
     /*################################## checkpoint ##################################*/
