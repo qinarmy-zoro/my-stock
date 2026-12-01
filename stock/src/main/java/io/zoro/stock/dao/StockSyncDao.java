@@ -1,20 +1,10 @@
 package io.zoro.stock.dao;
 
-import io.zoro.stock.domain.AnnouncementStatus;
-import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockAnnouncement;
-import io.zoro.stock.domain.StockBoard;
-import io.zoro.stock.domain.StockBusiness;
-import io.zoro.stock.domain.StockBusinessSegment;
-import io.zoro.stock.domain.StockCandle;
-import io.zoro.stock.domain.StockCapitalHolding;
-import io.zoro.stock.domain.StockCapitalParty;
-import io.zoro.stock.domain.StockCompany;
-import io.zoro.stock.domain.StockIndustry;
-import io.zoro.stock.domain.StockSyncCheckpoint;
-import io.zoro.stock.domain.SyncTaskType;
+import io.zoro.stock.domain.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -49,6 +39,9 @@ public interface StockSyncDao extends BaseDao {
 
     LocalDate maxCandleDate(long stockId);
 
+    /// Close price of the latest stored candle, used as the base for derived fields.
+    BigDecimal lastCandleClose(long stockId);
+
     void saveCandles(List<StockCandle> candles);
 
     /*################################## company / business ##################################*/
@@ -82,6 +75,9 @@ public interface StockSyncDao extends BaseDao {
     /*################################## announcement ##################################*/
 
     Set<String> queryAnnouncementKeys(long stockId);
+
+    /// Latest stored announcement publish time, used as the incremental lower bound.
+    LocalDateTime maxAnnouncementTime(long stockId);
 
     void saveAnnouncement(StockAnnouncement announcement);
 

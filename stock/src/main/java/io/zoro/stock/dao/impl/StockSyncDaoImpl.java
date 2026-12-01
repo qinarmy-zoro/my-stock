@@ -5,34 +5,12 @@ import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSession;
 import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockSyncDao;
-import io.zoro.stock.domain.AdjustType;
-import io.zoro.stock.domain.AnnouncementStatus;
-import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.Stock_;
-import io.zoro.stock.domain.StockAnnouncement;
-import io.zoro.stock.domain.StockAnnouncement_;
-import io.zoro.stock.domain.StockBoard;
-import io.zoro.stock.domain.StockBoard_;
-import io.zoro.stock.domain.StockBusiness;
-import io.zoro.stock.domain.StockBusiness_;
-import io.zoro.stock.domain.StockBusinessSegment;
-import io.zoro.stock.domain.StockBusinessSegment_;
-import io.zoro.stock.domain.StockCandle;
-import io.zoro.stock.domain.StockCandle_;
-import io.zoro.stock.domain.StockCapitalHolding;
-import io.zoro.stock.domain.StockCapitalHolding_;
-import io.zoro.stock.domain.StockCapitalParty;
-import io.zoro.stock.domain.StockCapitalParty_;
-import io.zoro.stock.domain.StockCompany;
-import io.zoro.stock.domain.StockCompany_;
-import io.zoro.stock.domain.StockIndustry;
-import io.zoro.stock.domain.StockIndustry_;
-import io.zoro.stock.domain.StockSyncCheckpoint;
-import io.zoro.stock.domain.StockSyncCheckpoint_;
-import io.zoro.stock.domain.SyncTaskType;
+import io.zoro.stock.domain.*;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -131,6 +109,19 @@ public class StockSyncDaoImpl extends ArmyBaseDao implements StockSyncDao {
                 .limit(1)
                 .asQuery();
         return session().queryOne(stmt, LocalDate.class);
+    }
+
+    @Override
+    public BigDecimal lastCandleClose(long stockId) {
+        final Select stmt = SQLs.query()
+                .select(StockCandle_.close)
+                .from(StockCandle_.T, AS, "t")
+                .where(StockCandle_.stockId.equal(SQLs::literal, stockId))
+                .and(StockCandle_.adjustType.equal(SQLs::literal, AdjustType.QFQ))
+                .orderBy(StockCandle_.tradeDate.desc())
+                .limit(1)
+                .asQuery();
+        return session().queryOne(stmt, BigDecimal.class);
     }
 
     @Override
@@ -265,6 +256,18 @@ public class StockSyncDaoImpl extends ArmyBaseDao implements StockSyncDao {
                 .asQuery();
         final List<String> keys = session().queryList(stmt, String.class);
         return new HashSet<>(keys);
+    }
+
+    @Override
+    public LocalDateTime maxAnnouncementTime(long stockId) {
+        final Select stmt = SQLs.query()
+                .select(StockAnnouncement_.publishTime)
+                .from(StockAnnouncement_.T, AS, "t")
+                .where(StockAnnouncement_.stockId.equal(SQLs::literal, stockId))
+                .orderBy(StockAnnouncement_.publishTime.desc())
+                .limit(1)
+                .asQuery();
+        return session().queryOne(stmt, LocalDateTime.class);
     }
 
     @Override

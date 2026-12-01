@@ -1,44 +1,26 @@
 package io.zoro.stock.service.impl;
 
+import io.army.spring.sync.TransactionTemplate;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
-import io.army.spring.sync.TransactionTemplate;
 import io.zoro.stock.dao.StockSyncDao;
 import io.zoro.stock.dao.impl.StockSyncDaoImpl;
-import io.zoro.stock.domain.AdjustType;
-import io.zoro.stock.domain.AnnouncementStatus;
-import io.zoro.stock.domain.HoldingType;
-import io.zoro.stock.domain.PartyType;
-import io.zoro.stock.domain.SegmentType;
-import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockAnnouncement;
-import io.zoro.stock.domain.StockBoard;
-import io.zoro.stock.domain.StockBusiness;
-import io.zoro.stock.domain.StockBusinessSegment;
-import io.zoro.stock.domain.StockCandle;
-import io.zoro.stock.domain.StockCapitalHolding;
-import io.zoro.stock.domain.StockCapitalParty;
-import io.zoro.stock.domain.StockCompany;
-import io.zoro.stock.domain.StockIndustry;
-import io.zoro.stock.domain.StockStatus;
-import io.zoro.stock.domain.StockSyncCheckpoint;
-import io.zoro.stock.domain.SyncStatus;
-import io.zoro.stock.domain.SyncTaskType;
+import io.zoro.stock.domain.*;
 import io.zoro.stock.service.StockSyncService;
 import io.zoro.stock.service.SyncSummary;
 import io.zoro.stock.support.AkToolsClient;
 import io.zoro.stock.support.AkToolsProperties;
 import io.zoro.stock.support.StockSyncProperties;
 import io.zoro.stock.support.SyncConstants;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 
-import jakarta.annotation.PreDestroy;
-
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -49,17 +31,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -98,6 +71,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /// Candle insert chunk size; 14 columns per row keeps the bind count far below 65,535.
     private static final int CANDLE_BATCH_SIZE = 2000;
+
+    /// Percentage factor for derived candle fields (amplitude / change pct).
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final StockSyncDao dao;
 
@@ -367,6 +343,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final AtomicLong industryCount = new AtomicLong();
 
         final PhaseResult result = forEachStock(stocks, stock -> {
+            // Incremental: a stock whose profile is already stored must not be requested again.
+            final StockCompany stored = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.findCompany(stock.id));
+            if (stored != null) {
+                return;
+            }
             final List<Map<String, Object>> rows = this.akToolsClient.companyProfile(stock.code);
             if (rows.isEmpty()) {
                 return;
@@ -400,10 +382,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             }
 
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-                final StockCompany existing = this.dao.findCompany(stock.id);
-                if (existing == null) {
-                    this.dao.saveCompany(company);
-                }
+                this.dao.saveCompany(company);
                 if (company.fullName != null) {
                     this.dao.updateStockField(stock.id, "fullName", company.fullName);
                 }
@@ -453,6 +432,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             if (start.isAfter(today)) {
                 return;
             }
+            final BigDecimal lastClose = max == null ? null
+                    : this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.lastCandleClose(stock.id));
             final List<Map<String, Object>> rows = this.akToolsClient.dailyCandle(stock.code, start, today);
             if (rows.isEmpty()) {
                 return;
@@ -481,6 +463,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 candles.add(candle);
             }
             if (!candles.isEmpty()) {
+                candles.sort(Comparator.comparing(candle -> candle.tradeDate));
+                fillDerivedFields(candles, lastClose);
                 // PostgreSQL caps a statement at 65,535 bind parameters; chunk to stay below it.
                 this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
                     for (int from = 0; from < candles.size(); from += CANDLE_BATCH_SIZE) {
@@ -493,28 +477,55 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         summary.tableCounts.put(SyncTaskType.CANDLE.name(), result.done);
     }
 
+    /// Tencent K-line rows carry no prev-close/change columns; derive them from the previous close.
+    private static void fillDerivedFields(List<StockCandle> candles, BigDecimal baseClose) {
+        BigDecimal previous = baseClose;
+        for (StockCandle candle : candles) {
+            if (candle.prevClose == null && previous != null) {
+                candle.prevClose = previous;
+                if (candle.close != null) {
+                    candle.changeAmount = candle.close.subtract(previous);
+                    if (previous.signum() != 0) {
+                        candle.chgPct = candle.changeAmount.multiply(HUNDRED)
+                                .divide(previous, 3, RoundingMode.HALF_UP);
+                        if (candle.high != null && candle.low != null) {
+                            candle.amplitude = candle.high.subtract(candle.low).multiply(HUNDRED)
+                                    .divide(previous, 3, RoundingMode.HALF_UP);
+                        }
+                    }
+                }
+            }
+            if (candle.close != null) {
+                previous = candle.close;
+            }
+        }
+    }
+
     /*################################## phase: business ##################################*/
 
     private void syncBusinessPhase(List<Stock> stocks, SyncSummary summary) {
         final long checkpointId = beginTask(SyncTaskType.BUSINESS);
         final PhaseResult result = forEachStock(stocks, stock -> {
+            // Incremental: skip stocks whose business intro or segments are already stored.
+            final boolean stored = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.findBusiness(stock.id) != null || !this.dao.querySegmentKeys(stock.id).isEmpty());
+            if (stored) {
+                return;
+            }
             final List<Map<String, Object>> introRows = this.akToolsClient.mainBusiness(stock.code);
             final List<Map<String, Object>> segmentRows = this.akToolsClient.businessSegment(stock.code);
 
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
                 if (!introRows.isEmpty()) {
                     final Map<String, Object> row = introRows.get(0);
-                    final StockBusiness existing = this.dao.findBusiness(stock.id);
-                    if (existing == null) {
-                        final StockBusiness business = new StockBusiness();
-                        business.stockId = stock.id;
-                        business.mainBusiness = AkToolsClient.str(row, "主营业务", "主营介绍");
-                        business.productType = AkToolsClient.str(row, "产品类型");
-                        business.productName = AkToolsClient.str(row, "产品名称");
-                        business.businessScope = AkToolsClient.str(row, "经营范围");
-                        business.source = "THS";
-                        this.dao.saveBusiness(business);
-                    }
+                    final StockBusiness business = new StockBusiness();
+                    business.stockId = stock.id;
+                    business.mainBusiness = AkToolsClient.str(row, "主营业务", "主营介绍");
+                    business.productType = AkToolsClient.str(row, "产品类型");
+                    business.productName = AkToolsClient.str(row, "产品名称");
+                    business.businessScope = AkToolsClient.str(row, "经营范围");
+                    business.source = "THS";
+                    this.dao.saveBusiness(business);
                 }
 
                 if (!segmentRows.isEmpty()) {
@@ -576,6 +587,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final Map<String, List<Map<String, Object>>> controlRowsByCode = loadControlRows();
 
         final PhaseResult result = forEachStock(stocks, stock -> {
+            // Incremental: skip stocks that already have holder rows.
+            final Set<String> storedKeys = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryHoldingKeys(stock.id));
+            if (!storedKeys.isEmpty()) {
+                return;
+            }
             final List<Map<String, Object>> mainRows = safeMainHolders(stock.code);
             final List<Map<String, Object>> controlRows = controlRowsByCode.getOrDefault(stock.code, List.of());
             if (mainRows.isEmpty() && controlRows.isEmpty()) {
@@ -735,9 +752,19 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private void syncAnnouncementPhase(List<Stock> stocks, SyncSummary summary) {
         final long checkpointId = beginTask(SyncTaskType.ANNOUNCEMENT);
         final LocalDate today = LocalDate.now();
+        final LocalDate globalStart = this.properties.sync.announcementStartDate;
         final PhaseResult result = forEachStock(stocks, stock -> {
-            final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code,
-                    this.properties.sync.announcementStartDate, today);
+            // Incremental: resume from the latest stored publish time minus a 7-day overlap.
+            final LocalDateTime latest = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.maxAnnouncementTime(stock.id));
+            LocalDate start = globalStart;
+            if (latest != null) {
+                final LocalDate incremental = latest.toLocalDate().minusDays(7);
+                if (incremental.isAfter(start)) {
+                    start = incremental;
+                }
+            }
+            final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code, start, today);
             if (rows.isEmpty()) {
                 return;
             }
@@ -929,6 +956,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
+    /// Truncate text to fit a bounded varchar column.
+    private static String compact(String text, int maxLength) {
+        if (text == null || text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, maxLength - 16) + "...(truncated)";
+    }
+
     /*################################## checkpoint ##################################*/
 
     private long beginTask(SyncTaskType taskType) {
@@ -956,7 +991,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     private void finishTask(long checkpointId, PhaseResult result, SyncSummary summary) {
         final SyncStatus status = result.failed == 0 ? SyncStatus.DONE : SyncStatus.FAILED;
-        final String error = result.failedCodes.isEmpty() ? "" : String.join(",", result.failedCodes);
+        // checkpoint.errorMsg is varchar(1000); a failed full-market phase can list thousands of codes.
+        final String error = compact(result.failedCodes.isEmpty() ? "" : String.join(",", result.failedCodes), 1000);
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
             this.dao.updateCheckpointField(checkpointId, "status", status);
             this.dao.updateCheckpointField(checkpointId, "totalCount", result.total);

@@ -1,15 +1,12 @@
 package io.zoro.stock.web;
 
 import io.zoro.stock.domain.StockSyncCheckpoint;
+import io.zoro.stock.service.FullSyncVerifier;
 import io.zoro.stock.service.StockSyncService;
 import io.zoro.stock.service.SyncSummary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
@@ -22,14 +19,18 @@ import java.util.Map;
 /// | POST   | `/api/sync/stock/{code}` | Sync one stock through the pipeline  |
 /// | GET    | `/api/sync/checkpoints`  | List persisted checkpoints           |
 /// | GET    | `/api/sync/summary`      | Last (or running) run summary        |
+/// | GET    | `/api/sync/verify`       | Full-market completeness check       |
 @RestController
 @RequestMapping("/api/sync")
 public class StockSyncController {
 
     private final StockSyncService stockSyncService;
 
-    public StockSyncController(StockSyncService stockSyncService) {
+    private final FullSyncVerifier fullSyncVerifier;
+
+    public StockSyncController(StockSyncService stockSyncService, FullSyncVerifier fullSyncVerifier) {
         this.stockSyncService = stockSyncService;
+        this.fullSyncVerifier = fullSyncVerifier;
     }
 
     @PostMapping("/full")
@@ -51,6 +52,11 @@ public class StockSyncController {
     @GetMapping("/summary")
     public SyncSummary summary() {
         return this.stockSyncService.lastSummary();
+    }
+
+    @GetMapping("/verify")
+    public Map<String, Object> verify() {
+        return this.fullSyncVerifier.verify();
     }
 
 }
