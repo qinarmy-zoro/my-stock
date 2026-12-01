@@ -1,0 +1,49 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: my-stock
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/postgres?currentSchema=stock_db
+    username: army_w
+    password: army123
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 2
+      connection-timeout: 30000
+
+army:
+  database: PostgreSQL
+  dialect: POSTGRE18
+  ddl.mode: UPDATE
+  sql.log.mode: OFF
+  stock-sync:
+    database: PostgreSQL
+    dialect: POSTGRE18
+    ddl.mode: UPDATE
+
+stock:
+  aktools:
+    base-url: http://127.0.0.1:18080/api/public
+    connect-timeout: 10s
+    read-timeout: 120s
+    concurrency: 4
+    request-interval-ms: 200
+  minio:
+    endpoint: http://127.0.0.1:9000
+    access-key: minioadmin
+    secret-key: minioadmin123
+    bucket: stock
+    pdf-prefix: announcement
+  sync:
+    candle-start-date: 1990-01-01
+    announcement-start-date: 1990-01-01
+    download-pdf: true
+
+logging:
+  level:
+    root: INFO
+    io.zoro.stock: INFO
+    io.army: WARN

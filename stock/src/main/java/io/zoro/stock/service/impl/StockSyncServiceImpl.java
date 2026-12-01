@@ -1,0 +1,1038 @@
+package io.zoro.stock.service.impl;
+
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import io.army.spring.sync.TransactionTemplate;
+import io.zoro.stock.dao.StockSyncDao;
+import io.zoro.stock.dao.impl.StockSyncDaoImpl;
+import io.zoro.stock.domain.AdjustType;
+import io.zoro.stock.domain.AnnouncementStatus;
+import io.zoro.stock.domain.HoldingType;
+import io.zoro.stock.domain.PartyType;
+import io.zoro.stock.domain.SegmentType;
+import io.zoro.stock.domain.Stock;
+import io.zoro.stock.domain.StockAnnouncement;
+import io.zoro.stock.domain.StockBoard;
+import io.zoro.stock.domain.StockBusiness;
+import io.zoro.stock.domain.StockBusinessSegment;
+import io.zoro.stock.domain.StockCandle;
+import io.zoro.stock.domain.StockCapitalHolding;
+import io.zoro.stock.domain.StockCapitalParty;
+import io.zoro.stock.domain.StockCompany;
+import io.zoro.stock.domain.StockIndustry;
+import io.zoro.stock.domain.StockStatus;
+import io.zoro.stock.domain.StockSyncCheckpoint;
+import io.zoro.stock.domain.SyncStatus;
+import io.zoro.stock.domain.SyncTaskType;
+import io.zoro.stock.service.StockSyncService;
+import io.zoro.stock.service.SyncSummary;
+import io.zoro.stock.support.AkToolsClient;
+import io.zoro.stock.support.AkToolsProperties;
+import io.zoro.stock.support.StockSyncProperties;
+import io.zoro.stock.support.SyncConstants;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+
+import jakarta.annotation.PreDestroy;
+
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/// Orchestrates **A-share data extraction** from AKTools into PostgreSQL and MinIO.
+///
+/// ### Phases
+/// 1. `STOCK_LIST` — fetch the whole market list and upsert `stock`
+/// 2. `BOARD` — build boards from code prefixes and backfill `stock.board_id`
+/// 3. `COMPANY` — company profile + industry (`stock_company`, `stock_industry`)
+/// 4. `CANDLE` — incremental qfq daily candles
+/// 5. `BUSINESS` — main business + business segments
+/// 6. `CAPITAL` — capital parties and holdings
+/// 7. `ANNOUNCEMENT` — announcement metadata
+/// 8. PDF transfer — download pending PDFs and upload to MinIO
+///
+/// ### Idempotency
+/// Each phase loads existing unique keys before inserting, so re-running never duplicates rows.
+/// Per-stock failures are isolated and appended to the run summary.
+@Service("stockSyncService")
+public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(StockSyncServiceImpl.class);
+
+    private static final String ALL = "ALL";
+
+    private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    /// Extract the announcement id from a CNINFO detail url.
+    private static final Pattern ANNOUNCEMENT_ID_PATTERN = Pattern.compile("announcementId=(\\d+)");
+
+    /// Extract the announcement date (`yyyy-MM-dd`) from a CNINFO detail url.
+    private static final Pattern ANNOUNCEMENT_DATE_PATTERN = Pattern.compile("announcementTime=(\\d{4}-\\d{2}-\\d{2})");
+
+    /// Candle insert chunk size; 14 columns per row keeps the bind count far below 65,535.
+    private static final int CANDLE_BATCH_SIZE = 2000;
+
+    private final StockSyncDao dao;
+
+    private final AkToolsClient akToolsClient;
+
+    private final MinioClient minioClient;
+
+    private final StockSyncProperties properties;
+
+    private final AkToolsProperties akToolsProperties;
+
+    private final HttpClient downloadClient;
+
+    private final ExecutorService stockPool;
+
+    private final ExecutorService fullSyncExecutor;
+
+    private final AtomicReference<SyncSummary> lastSummary = new AtomicReference<>(new SyncSummary());
+
+    public StockSyncServiceImpl(TransactionTemplate transactionTemplate, StockSyncDao dao,
+                                AkToolsClient akToolsClient, MinioClient minioClient,
+                                StockSyncProperties properties, AkToolsProperties akToolsProperties) {
+        super(transactionTemplate);
+        this.dao = dao;
+        this.akToolsClient = akToolsClient;
+        this.minioClient = minioClient;
+        this.properties = properties;
+        this.akToolsProperties = akToolsProperties;
+        final int concurrency = Math.max(1, Math.min(8, akToolsProperties.concurrency));
+        this.stockPool = Executors.newFixedThreadPool(concurrency);
+        this.fullSyncExecutor = Executors.newSingleThreadExecutor(r -> {
+            final Thread thread = new Thread(r, "stock-full-sync");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.downloadClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+    }
+
+    @Override
+    public StockSyncDao getDao() {
+        return this.dao;
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        this.stockPool.shutdownNow();
+        this.fullSyncExecutor.shutdownNow();
+    }
+
+    /*################################## public api ##################################*/
+
+    @Override
+    public String startFullSync() {
+        final String taskId = UUID.randomUUID().toString();
+        this.fullSyncExecutor.submit(() -> runFullSync(taskId));
+        return taskId;
+    }
+
+    @Override
+    public SyncSummary syncOneStock(String code) {
+        final SyncSummary summary = newSummary("SINGLE");
+        summary.running = true;
+        summary.startedTime = LocalDateTime.now();
+        try {
+            final Stock stock = ensureStock(code);
+            final List<Stock> stocks = List.of(stock);
+            summary.total = 1;
+            syncCompanyPhase(stocks, summary);
+            syncCandlePhase(stocks, summary);
+            syncBusinessPhase(stocks, summary);
+            syncCapitalPhase(stocks, summary);
+            syncAnnouncementPhase(stocks, summary);
+            downloadPdfs(50);
+            summary.succeeded = 1;
+        } catch (Exception e) {
+            summary.failed = 1;
+            summary.failedCodes.add(code);
+            summary.message = e.getMessage();
+            LOG.error("single stock sync failed: {}", code, e);
+        } finally {
+            summary.running = false;
+            summary.finishedTime = LocalDateTime.now();
+            lastSummary.set(summary);
+        }
+        return summary;
+    }
+
+    @Override
+    public SyncSummary lastSummary() {
+        return this.lastSummary.get();
+    }
+
+    @Override
+    public List<StockSyncCheckpoint> queryCheckpoints() {
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.dao.queryCheckpoints());
+    }
+
+    /*################################## full sync ##################################*/
+
+    private void runFullSync(String taskId) {
+        final SyncSummary summary = newSummary("FULL");
+        summary.taskId = taskId;
+        summary.running = true;
+        summary.startedTime = LocalDateTime.now();
+        this.lastSummary.set(summary);
+        try {
+            syncStockList(summary);
+            syncBoardPhase(summary);
+
+            final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryAllStocks());
+            summary.total = stocks.size();
+            LOG.info("full sync started, {} stocks", stocks.size());
+
+            syncCompanyPhase(stocks, summary);
+            syncCandlePhase(stocks, summary);
+            syncBusinessPhase(stocks, summary);
+            syncCapitalPhase(stocks, summary);
+            syncAnnouncementPhase(stocks, summary);
+            if (this.properties.sync.downloadPdf) {
+                downloadPdfs(200);
+            }
+            collectTableCounts(summary);
+            summary.succeeded = summary.total - summary.failed;
+            summary.message = "done";
+        } catch (Exception e) {
+            summary.message = e.getMessage();
+            LOG.error("full sync failed", e);
+        } finally {
+            summary.running = false;
+            summary.finishedTime = LocalDateTime.now();
+            this.lastSummary.set(summary);
+        }
+    }
+
+    private SyncSummary newSummary(String mode) {
+        final SyncSummary summary = new SyncSummary();
+        summary.taskId = UUID.randomUUID().toString();
+        summary.mode = mode;
+        return summary;
+    }
+
+    private void collectTableCounts(SyncSummary summary) {
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, true, _ -> {
+            summary.tableCounts.put("stock", this.dao.rowCount(Stock.class));
+            summary.tableCounts.put("stock_board", this.dao.rowCount(StockBoard.class));
+            summary.tableCounts.put("stock_industry", this.dao.rowCount(StockIndustry.class));
+            summary.tableCounts.put("stock_candle", this.dao.rowCount(StockCandle.class));
+            summary.tableCounts.put("stock_company", this.dao.rowCount(StockCompany.class));
+            summary.tableCounts.put("stock_business", this.dao.rowCount(StockBusiness.class));
+            summary.tableCounts.put("stock_business_segment", this.dao.rowCount(StockBusinessSegment.class));
+            summary.tableCounts.put("stock_capital_party", this.dao.rowCount(StockCapitalParty.class));
+            summary.tableCounts.put("stock_capital_holding", this.dao.rowCount(StockCapitalHolding.class));
+            summary.tableCounts.put("stock_announcement", this.dao.rowCount(StockAnnouncement.class));
+        });
+    }
+
+    /*################################## phase: stock list ##################################*/
+
+    private void syncStockList(SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.STOCK_LIST);
+        PhaseResult result = new PhaseResult();
+        try {
+            final List<Map<String, Object>> rows = this.akToolsClient.stockList();
+            final Map<String, Stock> existing = new HashMap<>();
+            for (Stock stock : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryAllStocks())) {
+                existing.put(key(stock.exchange, stock.code), stock);
+            }
+
+            final List<Stock> toInsert = new ArrayList<>();
+            for (Map<String, Object> row : rows) {
+                final String code = AkToolsClient.str(row, "code", "股票代码", "证券代码", "代码");
+                final String name = AkToolsClient.str(row, "name", "股票简称", "证券简称", "名称");
+                if (code == null || name == null || code.length() < 5) {
+                    continue;
+                }
+                final String exchange = SyncConstants.exchangeOf(code);
+                final Stock old = existing.get(key(exchange, code));
+                if (old == null) {
+                    final Stock stock = new Stock();
+                    stock.exchange = exchange;
+                    stock.code = code;
+                    stock.name = name;
+                    stock.status = name.contains("ST") ? StockStatus.STOPT : StockStatus.NORMAL;
+                    toInsert.add(stock);
+                } else if (!name.equals(old.name)) {
+                    this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                            _ -> this.dao.updateStockField(old.id, "name", name));
+                    result.done++;
+                }
+            }
+            if (!toInsert.isEmpty()) {
+                this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                        _ -> this.dao.batchSave(toInsert));
+            }
+            result.done += toInsert.size();
+            result.total = rows.size();
+        } catch (Exception e) {
+            result.failed++;
+            result.failedCodes.add("STOCK_LIST");
+            LOG.error("stock list phase failed", e);
+        }
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.STOCK_LIST.name(), result.done);
+    }
+
+    /*################################## phase: board ##################################*/
+
+    private void syncBoardPhase(SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.BOARD);
+        final PhaseResult result = new PhaseResult();
+        try {
+            final Map<String, StockBoard> boards = new HashMap<>();
+            for (StockBoard board : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryAllBoards())) {
+                boards.put(key(board.exchange, board.code), board);
+            }
+
+            final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryAllStocks());
+            for (Stock stock : stocks) {
+                final String boardCode = SyncConstants.boardCodeOf(stock.code);
+                final String boardKey = key(stock.exchange, boardCode);
+                StockBoard board = boards.get(boardKey);
+                if (board == null) {
+                    final StockBoard created = new StockBoard();
+                    created.exchange = stock.exchange;
+                    created.code = boardCode;
+                    created.name = SyncConstants.boardNameOf(boardCode);
+                    created.source = "DERIVED";
+                    this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                            _ -> this.dao.saveBoard(created));
+                    boards.put(boardKey, created);
+                    board = created;
+                }
+                if (stock.boardId == null || stock.boardId != board.id) {
+                    final long boardId = board.id;
+                    this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                            _ -> this.dao.updateStockField(stock.id, "boardId", boardId));
+                }
+                result.done++;
+            }
+            result.total = stocks.size();
+        } catch (Exception e) {
+            result.failed++;
+            result.failedCodes.add("BOARD");
+            LOG.error("board phase failed", e);
+        }
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.BOARD.name(), result.done);
+    }
+
+    /*################################## phase: company + industry ##################################*/
+
+    private void syncCompanyPhase(List<Stock> stocks, SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.COMPANY);
+        final Map<String, Long> industryIds = new ConcurrentHashMap<>();
+        for (StockIndustry industry : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.dao.queryAllIndustries())) {
+            industryIds.put(industry.name, industry.id);
+        }
+        final AtomicLong industryCount = new AtomicLong();
+
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final List<Map<String, Object>> rows = this.akToolsClient.companyProfile(stock.code);
+            if (rows.isEmpty()) {
+                return;
+            }
+            final Map<String, Object> row = rows.get(0);
+            final String industryName = AkToolsClient.str(row, "所属行业", "行业", "所属行业板块");
+            final StockCompany company = new StockCompany();
+            company.stockId = stock.id;
+            company.fullName = AkToolsClient.str(row, "公司名称", "公司全称");
+            company.englishName = AkToolsClient.str(row, "英文名称");
+            company.usedName = AkToolsClient.str(row, "曾用简称", "曾用名");
+            company.legalRepresentative = AkToolsClient.str(row, "法人代表", "法定代表人");
+            company.registeredCapital = AkToolsClient.str(row, "注册资金", "注册资本");
+            company.establishmentDate = AkToolsClient.date(row, "成立日期");
+            company.listingDate = AkToolsClient.date(row, "上市日期");
+            company.website = AkToolsClient.str(row, "官方网站", "公司网址");
+            company.email = AkToolsClient.str(row, "电子邮箱", "邮箱");
+            company.phone = AkToolsClient.str(row, "联系电话", "电话");
+            company.fax = AkToolsClient.str(row, "传真");
+            company.registeredAddress = AkToolsClient.str(row, "注册地址");
+            company.officeAddress = AkToolsClient.str(row, "办公地址");
+            company.postalCode = AkToolsClient.str(row, "邮政编码");
+            company.mainBusiness = AkToolsClient.str(row, "主营业务");
+            company.businessScope = AkToolsClient.str(row, "经营范围");
+            company.companyIntro = AkToolsClient.str(row, "机构简介", "公司简介");
+            company.source = "CNINFO";
+
+            final Long industryId = industryName == null ? null : ensureIndustry(industryName, industryIds);
+            if (industryId != null) {
+                industryCount.incrementAndGet();
+            }
+
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                final StockCompany existing = this.dao.findCompany(stock.id);
+                if (existing == null) {
+                    this.dao.saveCompany(company);
+                }
+                if (company.fullName != null) {
+                    this.dao.updateStockField(stock.id, "fullName", company.fullName);
+                }
+                if (industryId != null && !industryId.equals(stock.industryId)) {
+                    this.dao.updateStockField(stock.id, "industryId", industryId);
+                }
+                if (company.listingDate != null) {
+                    this.dao.updateStockField(stock.id, "listingDate", company.listingDate);
+                }
+            });
+        });
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.COMPANY.name(), result.done);
+        summary.tableCounts.put(SyncTaskType.INDUSTRY.name(), industryCount.get());
+        finishTask(beginTask(SyncTaskType.INDUSTRY), new PhaseResult(), summary);
+    }
+
+    private Long ensureIndustry(String name, Map<String, Long> industryIds) {
+        Long id = industryIds.get(name);
+        if (id != null) {
+            return id;
+        }
+        synchronized (industryIds) {
+            id = industryIds.get(name);
+            if (id != null) {
+                return id;
+            }
+            final StockIndustry industry = new StockIndustry();
+            industry.name = name;
+            industry.source = "CNINFO";
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                    _ -> this.dao.saveIndustry(industry));
+            industryIds.put(name, industry.id);
+            return industry.id;
+        }
+    }
+
+    /*################################## phase: candle ##################################*/
+
+    private void syncCandlePhase(List<Stock> stocks, SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.CANDLE);
+        final LocalDate today = LocalDate.now();
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final LocalDate max = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.maxCandleDate(stock.id));
+            LocalDate start = max == null ? this.properties.sync.candleStartDate : max.plusDays(1);
+            if (start.isAfter(today)) {
+                return;
+            }
+            final List<Map<String, Object>> rows = this.akToolsClient.dailyCandle(stock.code, start, today);
+            if (rows.isEmpty()) {
+                return;
+            }
+            final List<StockCandle> candles = new ArrayList<>(rows.size());
+            for (Map<String, Object> row : rows) {
+                final LocalDate tradeDate = AkToolsClient.date(row, "日期", "交易日期", "date");
+                if (tradeDate == null) {
+                    continue;
+                }
+                final StockCandle candle = new StockCandle();
+                candle.stockId = stock.id;
+                candle.tradeDate = tradeDate;
+                candle.adjustType = AdjustType.QFQ;
+                candle.open = AkToolsClient.decimal(row, "开盘", "开盘价", "open");
+                candle.high = AkToolsClient.decimal(row, "最高", "最高价", "high");
+                candle.low = AkToolsClient.decimal(row, "最低", "最低价", "low");
+                candle.close = AkToolsClient.decimal(row, "收盘", "收盘价", "close");
+                candle.prevClose = AkToolsClient.decimal(row, "昨收", "昨日收盘");
+                candle.volume = AkToolsClient.decimal(row, "成交量", "volume");
+                candle.amount = AkToolsClient.decimal(row, "成交额", "amount");
+                candle.amplitude = AkToolsClient.decimal(row, "振幅");
+                candle.chgPct = AkToolsClient.decimal(row, "涨跌幅");
+                candle.changeAmount = AkToolsClient.decimal(row, "涨跌额");
+                candle.turnoverRate = AkToolsClient.decimal(row, "换手率", "turnover");
+                candles.add(candle);
+            }
+            if (!candles.isEmpty()) {
+                // PostgreSQL caps a statement at 65,535 bind parameters; chunk to stay below it.
+                this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                    for (int from = 0; from < candles.size(); from += CANDLE_BATCH_SIZE) {
+                        this.dao.saveCandles(candles.subList(from, Math.min(from + CANDLE_BATCH_SIZE, candles.size())));
+                    }
+                });
+            }
+        });
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.CANDLE.name(), result.done);
+    }
+
+    /*################################## phase: business ##################################*/
+
+    private void syncBusinessPhase(List<Stock> stocks, SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.BUSINESS);
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final List<Map<String, Object>> introRows = this.akToolsClient.mainBusiness(stock.code);
+            final List<Map<String, Object>> segmentRows = this.akToolsClient.businessSegment(stock.code);
+
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                if (!introRows.isEmpty()) {
+                    final Map<String, Object> row = introRows.get(0);
+                    final StockBusiness existing = this.dao.findBusiness(stock.id);
+                    if (existing == null) {
+                        final StockBusiness business = new StockBusiness();
+                        business.stockId = stock.id;
+                        business.mainBusiness = AkToolsClient.str(row, "主营业务", "主营介绍");
+                        business.productType = AkToolsClient.str(row, "产品类型");
+                        business.productName = AkToolsClient.str(row, "产品名称");
+                        business.businessScope = AkToolsClient.str(row, "经营范围");
+                        business.source = "THS";
+                        this.dao.saveBusiness(business);
+                    }
+                }
+
+                if (!segmentRows.isEmpty()) {
+                    final Set<String> keys = this.dao.querySegmentKeys(stock.id);
+                    final List<StockBusinessSegment> toSave = new ArrayList<>();
+                    for (Map<String, Object> row : segmentRows) {
+                        final LocalDate reportDate = AkToolsClient.date(row, "报告日期", "报告期");
+                        final String segmentName = AkToolsClient.str(row, "主营构成", "构成", "分项");
+                        if (reportDate == null || segmentName == null) {
+                            continue;
+                        }
+                        final String category = AkToolsClient.str(row, "分类", "分类方式");
+                        final SegmentType type = category != null
+                                && (category.contains("地区") || category.contains("区域"))
+                                ? SegmentType.REGION : SegmentType.PRODUCT;
+                        final String segmentKey = StockSyncDaoImpl.segmentKey(reportDate, type, segmentName);
+                        if (keys.contains(segmentKey)) {
+                            continue;
+                        }
+                        final StockBusinessSegment segment = new StockBusinessSegment();
+                        segment.stockId = stock.id;
+                        segment.reportDate = reportDate;
+                        segment.segmentType = type;
+                        segment.segmentName = segmentName;
+                        segment.revenue = AkToolsClient.decimal(row, "主营收入", "营业收入");
+                        segment.revenueRatio = AkToolsClient.decimal(row, "收入比例");
+                        segment.cost = AkToolsClient.decimal(row, "主营成本", "营业成本");
+                        segment.costRatio = AkToolsClient.decimal(row, "成本比例");
+                        segment.profit = AkToolsClient.decimal(row, "主营利润");
+                        segment.profitRatio = AkToolsClient.decimal(row, "利润比例");
+                        segment.grossMargin = AkToolsClient.decimal(row, "毛利率");
+                        segment.source = "EM";
+                        toSave.add(segment);
+                        keys.add(segmentKey);
+                    }
+                    if (!toSave.isEmpty()) {
+                        this.dao.saveSegments(toSave);
+                    }
+                }
+            });
+        });
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.BUSINESS.name(), result.done);
+    }
+
+    /*################################## phase: capital ##################################*/
+
+    private void syncCapitalPhase(List<Stock> stocks, SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.CAPITAL);
+        final Map<String, Long> partyIds = new ConcurrentHashMap<>();
+        for (StockCapitalParty party : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.dao.queryAllCapitalParties())) {
+            partyIds.put(party.name, party.id);
+        }
+        final Map<String, Stock> stocksByName = new HashMap<>();
+        for (Stock stock : stocks) {
+            stocksByName.put(stock.name, stock);
+        }
+        final Map<String, List<Map<String, Object>>> controlRowsByCode = loadControlRows();
+
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final List<Map<String, Object>> mainRows = safeMainHolders(stock.code);
+            final List<Map<String, Object>> controlRows = controlRowsByCode.getOrDefault(stock.code, List.of());
+            if (mainRows.isEmpty() && controlRows.isEmpty()) {
+                return;
+            }
+
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                final Set<String> keys = this.dao.queryHoldingKeys(stock.id);
+                final List<StockCapitalHolding> toSave = new ArrayList<>();
+
+                int rank = 0;
+                for (Map<String, Object> row : mainRows) {
+                    final String name = AkToolsClient.str(row, "股东名称", "持有人名称");
+                    if (name == null) {
+                        continue;
+                    }
+                    rank++;
+                    final Long partyId = ensureParty(name, partyIds, stocksByName);
+                    final LocalDate reportDate = defaultDate(AkToolsClient.date(row, "截至日期", "报告期", "报告日期"));
+                    final String holdingKey = StockSyncDaoImpl.holdingKey(partyId, HoldingType.TOP10, reportDate);
+                    if (keys.contains(holdingKey)) {
+                        continue;
+                    }
+                    final StockCapitalHolding holding = new StockCapitalHolding();
+                    holding.stockId = stock.id;
+                    holding.capitalPartyId = partyId;
+                    holding.holdingType = HoldingType.TOP10;
+                    holding.rankNo = rank;
+                    holding.holdShares = AkToolsClient.decimal(row, "持股数量", "持股数");
+                    holding.holdRatio = AkToolsClient.decimal(row, "持股比例");
+                    holding.shareNature = AkToolsClient.str(row, "股本性质", "股份性质");
+                    holding.reportDate = reportDate;
+                    holding.source = "CNINFO";
+                    toSave.add(holding);
+                    keys.add(holdingKey);
+                }
+
+                for (Map<String, Object> row : controlRows) {
+                    final String names = AkToolsClient.str(row, "实际控制人名称", "控股股东", "股东名称");
+                    if (names == null) {
+                        continue;
+                    }
+                    final LocalDate reportDate = defaultDate(AkToolsClient.date(row, "变动日期", "截至日期", "报告期"));
+                    final BigDecimal shares = tenThousandShares(AkToolsClient.decimal(row, "控股数量", "持股数量"));
+                    final BigDecimal ratio = AkToolsClient.decimal(row, "控股比例", "持股比例");
+                    for (String name : splitParties(names)) {
+                        final Long partyId = ensureParty(name, partyIds, stocksByName);
+                        final String holdingKey = StockSyncDaoImpl.holdingKey(partyId, HoldingType.CONTROLLER, reportDate);
+                        if (keys.contains(holdingKey)) {
+                            continue;
+                        }
+                        final StockCapitalHolding holding = new StockCapitalHolding();
+                        holding.stockId = stock.id;
+                        holding.capitalPartyId = partyId;
+                        holding.holdingType = HoldingType.CONTROLLER;
+                        holding.rankNo = 0;
+                        holding.holdShares = shares;
+                        holding.holdRatio = ratio;
+                        holding.reportDate = reportDate;
+                        holding.source = "CNINFO";
+                        toSave.add(holding);
+                        keys.add(holdingKey);
+                    }
+                }
+
+                if (!toSave.isEmpty()) {
+                    this.dao.saveHoldings(toSave);
+                }
+            });
+        });
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.CAPITAL.name(), result.done);
+    }
+
+    /// Load the market-wide controller statistics once and group rows by stock code.
+    private Map<String, List<Map<String, Object>>> loadControlRows() {
+        try {
+            final Map<String, List<Map<String, Object>>> rowsByCode = new HashMap<>();
+            for (Map<String, Object> row : this.akToolsClient.controlHolders("实际控制人")) {
+                final String code = AkToolsClient.str(row, "证券代码", "股票代码");
+                if (code != null) {
+                    rowsByCode.computeIfAbsent(code, k -> new ArrayList<>()).add(row);
+                }
+            }
+            return rowsByCode;
+        } catch (RuntimeException e) {
+            LOG.warn("control holder interface unavailable: {}", e.getMessage());
+            return Map.of();
+        }
+    }
+
+    /// A per-stock holder interface failure must not fail the whole capital phase.
+    private List<Map<String, Object>> safeMainHolders(String code) {
+        try {
+            return this.akToolsClient.mainHolders(code);
+        } catch (RuntimeException e) {
+            LOG.warn("main holder interface failed for {}: {}", code, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private static List<String> splitParties(String names) {
+        final List<String> parties = new ArrayList<>(2);
+        for (String name : names.split("[;；]")) {
+            final String trimmed = name.trim();
+            if (!trimmed.isEmpty()) {
+                parties.add(trimmed);
+            }
+        }
+        return parties;
+    }
+
+    /// Controller share counts are reported in ten-thousand shares; normalize to shares.
+    private static BigDecimal tenThousandShares(BigDecimal shares) {
+        return shares == null ? null : shares.multiply(BigDecimal.valueOf(10000L));
+    }
+
+    private Long ensureParty(String name, Map<String, Long> partyIds, Map<String, Stock> stocksByName) {
+        Long id = partyIds.get(name);
+        if (id != null) {
+            return id;
+        }
+        synchronized (partyIds) {
+            id = partyIds.get(name);
+            if (id != null) {
+                return id;
+            }
+            final StockCapitalParty party = new StockCapitalParty();
+            party.name = name;
+            party.source = "CNINFO";
+            final Stock listed = stocksByName.get(name);
+            if (listed != null) {
+                party.partyType = PartyType.LISTED_STOCK;
+                party.stockId = listed.id;
+            } else {
+                party.partyType = isInstitution(name) ? PartyType.INSTITUTION : PartyType.NATURAL_PERSON;
+            }
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                    _ -> this.dao.saveCapitalParty(party));
+            partyIds.put(name, party.id);
+            return party.id;
+        }
+    }
+
+    private static boolean isInstitution(String name) {
+        return name.contains("公司") || name.contains("集团") || name.contains("基金")
+                || name.contains("证券") || name.contains("银行") || name.contains("合伙")
+                || name.contains("中心") || name.contains("协会") || name.contains("大学");
+    }
+
+    private static LocalDate defaultDate(LocalDate date) {
+        return date == null ? LocalDate.of(1970, 1, 1) : date;
+    }
+
+    /*################################## phase: announcement ##################################*/
+
+    private void syncAnnouncementPhase(List<Stock> stocks, SyncSummary summary) {
+        final long checkpointId = beginTask(SyncTaskType.ANNOUNCEMENT);
+        final LocalDate today = LocalDate.now();
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code,
+                    this.properties.sync.announcementStartDate, today);
+            if (rows.isEmpty()) {
+                return;
+            }
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                final Set<String> keys = this.dao.queryAnnouncementKeys(stock.id);
+                for (Map<String, Object> row : rows) {
+                    final String title = AkToolsClient.str(row, "公告标题", "标题");
+                    final LocalDateTime publishTime = AkToolsClient.dateTime(row, "公告时间", "发布日期", "公告日期");
+                    if (title == null || publishTime == null) {
+                        continue;
+                    }
+                    final String announcementKey = sha256(stock.id + "|" + publishTime + "|" + title);
+                    if (keys.contains(announcementKey)) {
+                        continue;
+                    }
+                    final String detailUrl = AkToolsClient.str(row, "公告链接", "公告网址", "链接", "pdf");
+                    final String pdfUrl = resolvePdfUrl(detailUrl);
+                    final StockAnnouncement announcement = new StockAnnouncement();
+                    announcement.stockId = stock.id;
+                    announcement.title = title;
+                    announcement.noticeType = AkToolsClient.str(row, "公告类型", "类别");
+                    announcement.publishTime = publishTime;
+                    announcement.announcementKey = announcementKey;
+                    announcement.source = "CNINFO";
+                    announcement.sourceUrl = detailUrl;
+                    announcement.pdfUrl = pdfUrl;
+                    announcement.bucket = this.properties.minio.bucket;
+                    if (pdfUrl == null) {
+                        announcement.downloadStatus = AnnouncementStatus.FAILED;
+                        announcement.failReason = "missing pdf url";
+                    } else {
+                        announcement.downloadStatus = AnnouncementStatus.PENDING;
+                    }
+                    this.dao.saveAnnouncement(announcement);
+                    keys.add(announcementKey);
+                }
+            });
+        });
+        finishTask(checkpointId, result, summary);
+        summary.tableCounts.put(SyncTaskType.ANNOUNCEMENT.name(), result.done);
+    }
+
+    /*################################## PDF transfer ##################################*/
+
+    private void downloadPdfs(int batchSize) {
+        final long maxRounds = 2000L;
+        for (long round = 0; round < maxRounds; round++) {
+            final List<StockAnnouncement> batch = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                    _ -> this.dao.queryAnnouncementsByStatus(AnnouncementStatus.PENDING, batchSize));
+            if (batch.isEmpty()) {
+                return;
+            }
+            for (StockAnnouncement announcement : batch) {
+                downloadOne(announcement);
+            }
+        }
+    }
+
+    private void downloadOne(StockAnnouncement announcement) {
+        if (announcement.pdfUrl == null || announcement.pdfUrl.isBlank()) {
+            markFailed(announcement, "missing pdf url");
+            return;
+        }
+        try {
+            final HttpRequest request = HttpRequest.newBuilder(URI.create(announcement.pdfUrl))
+                    .timeout(Duration.ofMinutes(3))
+                    .GET()
+                    .build();
+            final HttpResponse<byte[]> response = this.downloadClient.send(request,
+                    HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() / 100 != 2) {
+                markFailed(announcement, "http " + response.statusCode());
+                return;
+            }
+            final byte[] bytes = response.body();
+            if (bytes == null || bytes.length == 0) {
+                markFailed(announcement, "empty pdf");
+                return;
+            }
+            final String objectKey = announcementKeyToObjectKey(announcement);
+            final String etag;
+            try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
+                etag = this.minioClient.putObject(PutObjectArgs.builder()
+                        .bucket(announcement.bucket == null ? this.properties.minio.bucket : announcement.bucket)
+                        .object(objectKey)
+                        .stream(in, bytes.length, -1)
+                        .contentType("application/pdf")
+                        .build()).etag();
+            }
+            final String digest = sha256Hex(bytes);
+            final long size = bytes.length;
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+                this.dao.updateAnnouncementField(announcement.id, "objectKey", objectKey);
+                this.dao.updateAnnouncementField(announcement.id, "etag", etag);
+                this.dao.updateAnnouncementField(announcement.id, "fileSize", size);
+                this.dao.updateAnnouncementField(announcement.id, "sha256", digest);
+                this.dao.updateAnnouncementField(announcement.id, "downloadStatus", AnnouncementStatus.DONE);
+            });
+        } catch (Exception e) {
+            LOG.warn("download announcement {} failed: {}", announcement.id, e.getMessage());
+            markFailed(announcement, e.getMessage());
+        }
+    }
+
+    private void markFailed(StockAnnouncement announcement, String reason) {
+        final String message = reason == null ? "unknown" : (reason.length() > 900 ? reason.substring(0, 900) : reason);
+        final int retry = announcement.retryCount + 1;
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            this.dao.updateAnnouncementField(announcement.id, "downloadStatus", AnnouncementStatus.FAILED);
+            this.dao.updateAnnouncementField(announcement.id, "failReason", message);
+            this.dao.updateAnnouncementField(announcement.id, "retryCount", retry);
+        });
+    }
+
+    private String announcementKeyToObjectKey(StockAnnouncement announcement) {
+        final String prefix = this.properties.minio.pdfPrefix;
+        final String day = announcement.publishTime.format(DAY_FMT);
+        return prefix + "/" + announcement.stockId + "/" + day + "/" + announcement.announcementKey + ".pdf";
+    }
+
+    /*################################## stock helpers ##################################*/
+
+    private Stock ensureStock(String code) {
+        final String exchange = SyncConstants.exchangeOf(code);
+        final Stock existing = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+                _ -> this.dao.findStock(exchange, code));
+        if (existing != null) {
+            return existing;
+        }
+        final List<Map<String, Object>> rows = this.akToolsClient.stockList();
+        String name = null;
+        for (Map<String, Object> row : rows) {
+            final String rowCode = AkToolsClient.str(row, "code", "股票代码", "证券代码", "代码");
+            if (code.equals(rowCode)) {
+                name = AkToolsClient.str(row, "name", "股票简称", "证券简称", "名称");
+                break;
+            }
+        }
+        if (name == null) {
+            throw new IllegalArgumentException("stock not found in AKTools list: " + code);
+        }
+        final String stockName = name;
+        final Stock stock = new Stock();
+        stock.exchange = exchange;
+        stock.code = code;
+        stock.name = stockName;
+        stock.status = stockName.contains("ST") ? StockStatus.STOPT : StockStatus.NORMAL;
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                _ -> this.dao.saveStock(stock));
+        return stock;
+    }
+
+    private static String key(String exchange, String code) {
+        return exchange + "|" + code;
+    }
+
+    /// Build the static CNINFO PDF url from an announcement detail page link.
+    ///
+    /// <p>AKTools returns the detail page url, e.g.
+    /// `http://www.cninfo.com.cn/new/disclosure/detail?stockCode=600000&announcementId=1225694357&...&announcementTime=2026-11-30`,
+    /// while the binary lives at `http://static.cninfo.com.cn/finalpage/{date}/{announcementId}.PDF`.</p>
+    private static String resolvePdfUrl(String detailUrl) {
+        if (detailUrl == null || detailUrl.isBlank()) {
+            return null;
+        }
+        final Matcher idMatcher = ANNOUNCEMENT_ID_PATTERN.matcher(detailUrl);
+        final Matcher dateMatcher = ANNOUNCEMENT_DATE_PATTERN.matcher(detailUrl);
+        if (idMatcher.find() && dateMatcher.find()) {
+            return "http://static.cninfo.com.cn/finalpage/" + dateMatcher.group(1) + "/" + idMatcher.group(1) + ".PDF";
+        }
+        return detailUrl.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf") ? detailUrl : null;
+    }
+
+    private static String sha256(String text) {
+        return sha256Hex(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final byte[] hash = digest.digest(bytes);
+            final StringBuilder builder = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                builder.append(String.format("%02x", b));
+            }
+            return builder.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /*################################## checkpoint ##################################*/
+
+    private long beginTask(SyncTaskType taskType) {
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, false, _ -> {
+            StockSyncCheckpoint checkpoint = this.dao.findCheckpoint(taskType, ALL);
+            final LocalDateTime now = LocalDateTime.now();
+            if (checkpoint == null) {
+                checkpoint = new StockSyncCheckpoint();
+                checkpoint.taskType = taskType;
+                checkpoint.targetKey = ALL;
+                checkpoint.status = SyncStatus.RUNNING;
+                checkpoint.startedTime = now;
+                this.dao.saveCheckpoint(checkpoint);
+                return checkpoint.id;
+            }
+            final long id = checkpoint.id;
+            this.dao.updateCheckpointField(id, "status", SyncStatus.RUNNING);
+            this.dao.updateCheckpointField(id, "startedTime", now);
+            this.dao.updateCheckpointField(id, "doneCount", 0L);
+            this.dao.updateCheckpointField(id, "totalCount", 0L);
+            this.dao.updateCheckpointField(id, "errorMsg", "");
+            return id;
+        });
+    }
+
+    private void finishTask(long checkpointId, PhaseResult result, SyncSummary summary) {
+        final SyncStatus status = result.failed == 0 ? SyncStatus.DONE : SyncStatus.FAILED;
+        final String error = result.failedCodes.isEmpty() ? "" : String.join(",", result.failedCodes);
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            this.dao.updateCheckpointField(checkpointId, "status", status);
+            this.dao.updateCheckpointField(checkpointId, "totalCount", result.total);
+            this.dao.updateCheckpointField(checkpointId, "doneCount", result.done);
+            this.dao.updateCheckpointField(checkpointId, "errorMsg", error);
+            this.dao.updateCheckpointField(checkpointId, "finishedTime", LocalDateTime.now());
+        });
+        if (result.failed > 0) {
+            summary.failed += result.failed;
+            synchronized (summary.failedCodes) {
+                for (String code : result.failedCodes) {
+                    if (summary.failedCodes.size() >= 500) {
+                        break;
+                    }
+                    summary.failedCodes.add(code);
+                }
+            }
+        }
+    }
+
+    /*################################## concurrency ##################################*/
+
+    private PhaseResult forEachStock(List<Stock> stocks, Consumer<Stock> action) {
+        final PhaseResult result = new PhaseResult();
+        result.total = stocks.size();
+        if (stocks.isEmpty()) {
+            return result;
+        }
+        final List<Callable<Boolean>> tasks = new ArrayList<>(stocks.size());
+        for (Stock stock : stocks) {
+            tasks.add(() -> {
+                try {
+                    action.accept(stock);
+                    return Boolean.TRUE;
+                } catch (Exception e) {
+                    LOG.warn("sync stock {} failed: {}", stock.code, e.getMessage());
+                    synchronized (result.failedCodes) {
+                        if (result.failedCodes.size() < 500) {
+                            result.failedCodes.add(stock.code);
+                        }
+                    }
+                    return Boolean.FALSE;
+                }
+            });
+        }
+        try {
+            final List<Future<Boolean>> futures = this.stockPool.invokeAll(tasks);
+            long ok = 0;
+            for (Future<Boolean> future : futures) {
+                if (Boolean.TRUE.equals(future.get())) {
+                    ok++;
+                }
+            }
+            result.done = ok;
+            result.failed = stocks.size() - ok;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            result.failed = stocks.size();
+        } catch (Exception e) {
+            LOG.error("phase execution failed", e);
+            result.failed = stocks.size();
+        }
+        return result;
+    }
+
+    /// Mutable per-phase counters.
+    private static final class PhaseResult {
+
+        long total;
+
+        long done;
+
+        long failed;
+
+        final List<String> failedCodes = new ArrayList<>();
+
+    }
+
+}
