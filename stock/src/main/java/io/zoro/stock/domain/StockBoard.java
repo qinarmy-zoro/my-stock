@@ -24,7 +24,7 @@ public class StockBoard extends BaseDomain<StockBoard> {
     public long id;
 
     @Column(notNull = true, updatable = false, precision = 10, comment = "交易所代码")
-    public String exchange;
+    public Exchange exchange;
 
     @Column(notNull = true, updatable = false, precision = 30, comment = "板块代码")
     public String code;

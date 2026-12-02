@@ -2,6 +2,7 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.StockApp;
 import io.zoro.stock.config.StockSyncBootstrap;
+import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockStatus;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,7 +21,7 @@ import java.util.UUID;
 /// submit the three-step synchronization pipeline and touch the real database and AKTools.</p>
 ///
 /// ### Fixture conventions
-/// - exchange `TEST` plus a random code keeps fixtures clear of real market data
+/// - exchange `SHSE` plus a random code keeps fixtures clear of real market data
 /// - `save` populates the Snowflake id, so fixtures can be referenced right after insertion
 @SpringBootTest(classes = StockApp.class,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
@@ -43,7 +44,7 @@ public abstract class AbstractDaoTests {
     protected static Stock newStock(String code) {
         final Stock stock;
         stock = new Stock();
-        stock.exchange = "TEST";
+        stock.exchange = Exchange.SH;
         stock.code = code;
         stock.name = "dao-test-" + code;
         stock.status = StockStatus.NORMAL;

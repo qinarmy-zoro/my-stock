@@ -357,7 +357,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 if (code == null || name == null || code.length() < 5) {
                     continue;
                 }
-                final String exchange = SyncConstants.exchangeOf(code);
+                final Exchange exchange = SyncConstants.exchangeOf(code);
                 final Stock old = existing.get(key(exchange, code));
                 if (old == null) {
                     final Stock stock = new Stock();
@@ -1039,7 +1039,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /*################################## stock helpers ##################################*/
 
     private Stock ensureStock(String code) {
-        final String exchange = SyncConstants.exchangeOf(code);
+        final Exchange exchange = SyncConstants.exchangeOf(code);
         final Stock existing = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
                 _ -> this.stockDao.findStock(exchange, code));
         if (existing != null) {
@@ -1068,8 +1068,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return stock;
     }
 
-    private static String key(String exchange, String code) {
-        return exchange + "|" + code;
+    private static String key(Exchange exchange, String code) {
+        return exchange.name() + "|" + code;
     }
 
     /// Build the static CNINFO PDF url from an announcement detail page link.

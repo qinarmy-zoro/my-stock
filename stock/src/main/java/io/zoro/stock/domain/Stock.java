@@ -39,7 +39,7 @@ public class Stock extends BaseDomain<Stock> {
     public long id;
 
     @Column(notNull = true, updatable = false, precision = 10, comment = "交易所代码")
-    public String exchange;
+    public Exchange exchange;
 
     @Column(notNull = true, updatable = false, precision = 15, comment = "股票代码")
     public String code;

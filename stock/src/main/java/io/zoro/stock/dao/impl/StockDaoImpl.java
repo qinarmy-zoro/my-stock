@@ -5,6 +5,7 @@ import io.army.criteria.Select;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockDao;
+import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.Stock_;
 import org.springframework.stereotype.Repository;
@@ -32,7 +33,7 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
     }
 
     @Override
-    public Stock findStock(String exchange, String code) {
+    public Stock findStock(Exchange exchange, String code) {
         final Select stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, Stock_.T)
                 .from(Stock_.T, AS, "t")

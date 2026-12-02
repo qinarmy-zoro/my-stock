@@ -1,5 +1,6 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 
 import java.util.List;
@@ -9,7 +10,7 @@ public interface StockDao extends BaseDao {
 
     List<Stock> queryAllStocks();
 
-    Stock findStock(String exchange, String code);
+    Stock findStock(Exchange exchange, String code);
 
     void saveStock(Stock stock);
 

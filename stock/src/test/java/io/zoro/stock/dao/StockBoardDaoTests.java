@@ -1,5 +1,6 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.StockBoard;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +35,7 @@ public class StockBoardDaoTests extends AbstractDaoTests {
     private static StockBoard newBoard(String code) {
         final StockBoard board;
         board = new StockBoard();
-        board.exchange = "TEST";
+        board.exchange = Exchange.SH;
         board.code = code;
         board.name = "dao-test-" + code;
         board.source = "TEST";

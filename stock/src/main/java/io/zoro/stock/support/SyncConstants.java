@@ -1,5 +1,7 @@
 package io.zoro.stock.support;
 
+import io.zoro.stock.domain.Exchange;
+
 /// Shared constants and helpers for stock code parsing and market prefix resolution.
 ///
 /// ### Exchange rules
@@ -13,12 +15,6 @@ package io.zoro.stock.support;
 /// {@link IllegalArgumentException} instead of falling back to a guessed value, so a
 /// mis-mapping can never be silently persisted.</p>
 public abstract class SyncConstants {
-
-    public static final String SHSE = "SHSE";
-
-    public static final String SZSE = "SZSE";
-
-    public static final String BJSE = "BJSE";
 
     private static final String MARKET_SH = "SH";
 
@@ -47,56 +43,41 @@ public abstract class SyncConstants {
     }
 
     /// Resolve the exchange from a 6-digit A-share code.
-    public static String exchangeOf(final String code) {
+    public static Exchange exchangeOf(final String code) {
         if (code == null || code.length() < 2) {
             throw new IllegalArgumentException("stock code is invalid: " + code);
         }
         final String prefix;
         prefix = code.substring(0, 2);
-        final String exchange;
-        switch (prefix) {
-            case "60", "68", "90":
-                exchange = SHSE;
-                break;
-            case "00", "30", "20":
-                exchange = SZSE;
-                break;
-            case "43", "83", "87", "92":
-                exchange = BJSE;
-                break;
-            default:
-                throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
-        }
+        final Exchange exchange;
+        exchange = switch (prefix) {
+            case "60", "68", "90" -> Exchange.SH;
+            case "00", "30", "20" -> Exchange.SZ;
+            case "43", "83", "87", "92" -> Exchange.BJ;
+            default -> throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
+        };
         return exchange;
     }
 
     /// Resolve the akshare market prefix (`SH` / `SZ` / `BJ`) used by some APIs.
     public static String marketPrefix(final String code) {
-        final String exchange;
+        final Exchange exchange;
         exchange = exchangeOf(code);
         final String marketPrefix;
-        switch (exchange) {
-            case SHSE:
-                marketPrefix = MARKET_SH;
-                break;
-            case SZSE:
-                marketPrefix = MARKET_SZ;
-                break;
-            case BJSE:
-                marketPrefix = MARKET_BJ;
-                break;
-            default:
-                throw new IllegalArgumentException("unknown exchange: " + exchange);
-        }
+        marketPrefix = switch (exchange) {
+            case SH -> MARKET_SH;
+            case SZ -> MARKET_SZ;
+            case BJ -> MARKET_BJ;
+        };
         return marketPrefix;
     }
 
     /// Resolve the board code for a stock code (主板 / 科创板 / 创业板 / 北交所).
     public static String boardCodeOf(final String code) {
-        final String exchange;
+        final Exchange exchange;
         exchange = exchangeOf(code);
         final String boardCode;
-        if (BJSE.equals(exchange)) {
+        if (exchange == Exchange.BJ) {
             boardCode = BOARD_BJ;
         } else {
             final String prefix;
