@@ -74,12 +74,11 @@ public class StockBusinessSegmentDaoImpl extends ArmyBaseDao implements StockBus
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
-        final SubQuery stmt = SQLs.subQuery()
+        return SQLs.subQuery()
                 .select(StockBusinessSegment_.stockId)
                 .from(StockBusinessSegment_.T, AS, "x")
                 .where(StockBusinessSegment_.stockId.equal(Stock_.id))
                 .asQuery();
-        return stmt;
     }
 
 }

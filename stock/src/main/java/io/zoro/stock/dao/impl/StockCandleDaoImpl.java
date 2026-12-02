@@ -52,16 +52,30 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
 
     @Override
     public List<Stock> queryStocksWithCandleGap() {
+        final String k = "k";
+
         final Select stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs::exists, SQLs.subQuery()
                         .select(StockCandle_.stockId)
-                        .from(StockCandle_.T, AS, "k")
+                        .from(StockCandle_.T, AS, k)
                         .where(StockCandle_.stockId.equal(Stock_.id))
                         .and(StockCandle_.chgPct.isNull().or(StockCandle_.prevClose.isNull()))
-                        .and(SQLs.notExists(newerCandleOf("k")))
-                        .and(SQLs.exists(earlierCandleOf("k")))
+                        .and(SQLs::notExists, SQLs.subQuery()
+                                .select(StockCandle_.stockId)
+                                .from(StockCandle_.T, AS, "m")
+                                .where(StockCandle_.stockId.equal(SQLs.field(k, StockCandle_.stockId)))
+                                .and(StockCandle_.tradeDate.greater(SQLs.field(k, StockCandle_.tradeDate)))
+                                .asQuery()
+                        )
+                        .and(SQLs::exists, SQLs.subQuery()
+                                .select(StockCandle_.stockId)
+                                .from(StockCandle_.T, AS, "n")
+                                .where(StockCandle_.stockId.equal(SQLs.field(k, StockCandle_.stockId)))
+                                .and(StockCandle_.tradeDate.less(SQLs.field(k, StockCandle_.tradeDate)))
+                                .asQuery()
+                        )
                         .asQuery()
                 )
                 .orderBy(Stock_.id)
@@ -76,7 +90,14 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
         stmt = Postgres.singleUpdate()
                 .update(StockCandle_.T, AS, "t")
                 .set(StockCandle_.turnoverRate, StockCandle_.turnoverRate.times(100))
-                .where(StockCandle_.stockId.in(ratioScaleStockIdSubQuery()))
+                .where(StockCandle_.stockId::in, SQLs.subQuery()
+                        .select(StockCandle_.stockId)
+                        .from(StockCandle_.T, AS, "r")
+                        .where(StockCandle_.turnoverRate.isNotNull())
+                        .groupBy(StockCandle_.stockId)
+                        .having(max(StockCandle_.turnoverRate).less(2))
+                        .asQuery()
+                )
                 .and(StockCandle_.turnoverRate.isNotNull())
                 .asUpdate();
         return session().update(stmt);
@@ -150,49 +171,15 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
         return LiteralMode.PREFERENCE;
     }
 
-    /// Stocks whose turnover rate is still stored as a ratio, i.e. every value is below 2%.
-    private static SubQuery ratioScaleStockIdSubQuery() {
-        final SubQuery stmt;
-        stmt = SQLs.subQuery()
-                .select(StockCandle_.stockId)
-                .from(StockCandle_.T, AS, "r")
-                .where(StockCandle_.turnoverRate.isNotNull())
-                .groupBy(StockCandle_.stockId)
-                .having(max(StockCandle_.turnoverRate).less(2))
-                .asQuery();
-        return stmt;
-    }
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
-        final SubQuery stmt = SQLs.subQuery()
+        return SQLs.subQuery()
                 .select(StockCandle_.stockId)
                 .from(StockCandle_.T, AS, "x")
                 .where(StockCandle_.stockId.equal(Stock_.id))
                 .asQuery();
-        return stmt;
     }
 
-    /// Candles of the same stock with a later trade date than the referenced alias.
-    private static SubQuery newerCandleOf(String stockCandleAlias) {
-        final SubQuery stmt = SQLs.subQuery()
-                .select(StockCandle_.stockId)
-                .from(StockCandle_.T, AS, "m")
-                .where(StockCandle_.stockId.equal(SQLs.field(stockCandleAlias, StockCandle_.stockId)))
-                .and(StockCandle_.tradeDate.greater(SQLs.field(stockCandleAlias, StockCandle_.tradeDate)))
-                .asQuery();
-        return stmt;
-    }
-
-    /// Candles of the same stock with an earlier trade date than the referenced alias.
-    private static SubQuery earlierCandleOf(String stockCandleAlias) {
-        final SubQuery stmt = SQLs.subQuery()
-                .select(StockCandle_.stockId)
-                .from(StockCandle_.T, AS, "n")
-                .where(StockCandle_.stockId.equal(SQLs.field(stockCandleAlias, StockCandle_.stockId)))
-                .and(StockCandle_.tradeDate.less(SQLs.field(stockCandleAlias, StockCandle_.tradeDate)))
-                .asQuery();
-        return stmt;
-    }
 
 }

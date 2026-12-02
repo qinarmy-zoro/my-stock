@@ -101,12 +101,11 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
-        final SubQuery stmt = SQLs.subQuery()
+        return SQLs.subQuery()
                 .select(StockBusiness_.stockId)
                 .from(StockBusiness_.T, AS, "x")
                 .where(StockBusiness_.stockId.equal(Stock_.id))
                 .asQuery();
-        return stmt;
     }
 
 
