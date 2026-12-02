@@ -1,5 +1,7 @@
 package io.zoro.stock.service.impl;
 
+import io.army.spring.sync.TransactionTemplate;
+import io.zoro.stock.dao.StockDao;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.service.IncrementalSyncService;
 import io.zoro.stock.service.SyncPipelineService;
@@ -17,14 +19,24 @@ import java.util.List;
 /// stocks whose data is already stored, so killing the process halfway through and restarting
 /// continues exactly from the breakpoint.</p>
 @Service("incrementalSyncService")
-public class IncrementalSyncServiceImpl implements IncrementalSyncService {
+public class IncrementalSyncServiceImpl extends ArmyBaseService implements IncrementalSyncService {
 
     private static final Logger LOG = LoggerFactory.getLogger(IncrementalSyncServiceImpl.class);
 
+    private final StockDao dao;
+
     private final SyncPipelineService pipeline;
 
-    public IncrementalSyncServiceImpl(SyncPipelineService pipeline) {
+    public IncrementalSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao dao,
+                                      SyncPipelineService pipeline) {
+        super(transactionTemplate);
+        this.dao = dao;
         this.pipeline = pipeline;
+    }
+
+    @Override
+    public StockDao getDao() {
+        return this.dao;
     }
 
     @Override

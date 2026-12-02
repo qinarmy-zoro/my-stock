@@ -11,7 +11,7 @@ package io.zoro.stock.service;
 ///       fields. Affected rows are deleted (candle columns are {@code updatable = false}) and
 ///       re-pulled with the provider-correct field mapping.</li>
 /// </ul>
-public interface FieldRepairService {
+public interface FieldRepairService extends BaseService {
 
     /// Execute step 3, appending repair results to {@code summary}.
     void run(SyncSummary summary);

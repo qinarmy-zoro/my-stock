@@ -6,7 +6,7 @@ package io.zoro.stock.service;
 /// capital → announcement → PDF. Every phase is incremental and idempotent, so an interrupted
 /// run resumes from each phase's last checkpoint on the next startup without re-fetching
 /// completed work.</p>
-public interface IncrementalSyncService {
+public interface IncrementalSyncService extends BaseService {
 
     /// Execute step 1, appending phase results to {@code summary}.
     void run(SyncSummary summary);

@@ -6,7 +6,7 @@ package io.zoro.stock.service;
 /// (company / candle / business / capital / announcement) and re-runs the per-stock pipeline
 /// for only those stocks; phases skip already-stored entities, so only the genuinely missing
 /// historical data is fetched.</p>
-public interface HistoricalBackfillService {
+public interface HistoricalBackfillService extends BaseService {
 
     /// Execute step 2, appending backfill results to {@code summary}.
     void run(SyncSummary summary);

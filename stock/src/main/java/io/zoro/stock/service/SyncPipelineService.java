@@ -15,7 +15,7 @@ import java.util.List;
 /// Every phase loads existing unique keys before inserting and resumes from the last stored
 /// boundary (for example {@code maxCandleDate + 1}), so a run interrupted halfway continues on
 /// the next startup without re-fetching completed work.
-public interface SyncPipelineService {
+public interface SyncPipelineService extends BaseService {
 
     /// Whether a sync run is currently in progress (drives the startup guard).
     boolean isRunning();
