@@ -76,6 +76,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// Percentage factor for derived candle fields (amplitude / change pct).
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /// Stocks per concurrent chunk; a crash loses at most this many stocks of progress.
+    private static final int STOCK_CHUNK_SIZE = 10;
+
     private final StockDao stockDao;
 
     private final StockBoardDao boardDao;
@@ -340,7 +343,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /*################################## phase: stock list ##################################*/
 
     private void syncStockList(SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.STOCK_LIST);
+        final TaskHandle task = beginTask(SyncTaskType.STOCK_LIST);
         PhaseResult result = new PhaseResult();
         try {
             final List<Map<String, Object>> rows = this.akToolsClient.stockList();
@@ -383,14 +386,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             result.failedCodes.add("STOCK_LIST");
             LOG.error("stock list phase failed", e);
         }
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.STOCK_LIST.name(), result.done);
     }
 
     /*################################## phase: board ##################################*/
 
     private void syncBoardPhase(SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.BOARD);
+        final TaskHandle task = beginTask(SyncTaskType.BOARD);
         final PhaseResult result = new PhaseResult();
         try {
             final Map<String, StockBoard> boards = new HashMap<>();
@@ -429,14 +432,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             result.failedCodes.add("BOARD");
             LOG.error("board phase failed", e);
         }
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.BOARD.name(), result.done);
     }
 
     /*################################## phase: company + industry ##################################*/
 
     private void syncCompanyPhase(List<Stock> stocks, SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.COMPANY);
+        final TaskHandle task = beginTask(SyncTaskType.COMPANY);
         final Map<String, Long> industryIds = new ConcurrentHashMap<>();
         for (StockIndustry industry : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                 _ -> this.industryDao.findAll(StockIndustry.class))) {
@@ -444,7 +447,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
         final AtomicLong industryCount = new AtomicLong();
 
-        final PhaseResult result = forEachStock(stocks, stock -> {
+        final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: a stock whose profile is already stored must not be requested again.
             final StockCompany stored = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
                     _ -> this.companyDao.findCompany(stock.id));
@@ -501,7 +504,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
             });
         });
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.COMPANY.name(), result.done);
         summary.tableCounts.put(SyncTaskType.INDUSTRY.name(), industryCount.get());
         finishTask(beginTask(SyncTaskType.INDUSTRY), new PhaseResult(), summary);
@@ -558,9 +561,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /*################################## phase: candle ##################################*/
 
     private void syncCandlePhase(List<Stock> stocks, SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.CANDLE);
+        final TaskHandle task = beginTask(SyncTaskType.CANDLE);
         final LocalDate today = LocalDate.now();
-        final PhaseResult result = forEachStock(stocks, stock -> {
+        final PhaseResult result = forEachStock(task, stocks, stock -> {
             final LocalDate max = this.transactionTemplate.execute(true,
                     _ -> this.candleDao.maxCandleDate(stock.id));
             LocalDate start = max == null ? this.properties.sync.candleStartDate : max.plusDays(1);
@@ -612,7 +615,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 });
             }
         });
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.CANDLE.name(), result.done);
     }
 
@@ -662,8 +665,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /*################################## phase: business ##################################*/
 
     private void syncBusinessPhase(List<Stock> stocks, SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.BUSINESS);
-        final PhaseResult result = forEachStock(stocks, stock -> {
+        final TaskHandle task = beginTask(SyncTaskType.BUSINESS);
+        final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: skip stocks whose business intro or segments are already stored.
             final boolean stored = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                     _ -> this.businessDao.findBusiness(stock.id) != null || !this.segmentDao.querySegmentKeys(stock.id).isEmpty());
@@ -727,14 +730,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
             });
         });
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.BUSINESS.name(), result.done);
     }
 
     /*################################## phase: capital ##################################*/
 
     private void syncCapitalPhase(List<Stock> stocks, SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.CAPITAL);
+        final TaskHandle task = beginTask(SyncTaskType.CAPITAL);
         final Map<String, Long> partyIds = new ConcurrentHashMap<>();
         for (StockCapitalParty party : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                 _ -> this.partyDao.findAll(StockCapitalParty.class))) {
@@ -746,7 +749,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
         final Map<String, List<Map<String, Object>>> controlRowsByCode = loadControlRows();
 
-        final PhaseResult result = forEachStock(stocks, stock -> {
+        final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: skip stocks that already have holder rows.
             final Set<String> storedKeys = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                     _ -> this.holdingDao.queryHoldingKeys(stock.id));
@@ -823,7 +826,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
             });
         });
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.CAPITAL.name(), result.done);
     }
 
@@ -910,10 +913,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /*################################## phase: announcement ##################################*/
 
     private void syncAnnouncementPhase(List<Stock> stocks, SyncSummary summary) {
-        final long checkpointId = beginTask(SyncTaskType.ANNOUNCEMENT);
+        final TaskHandle task = beginTask(SyncTaskType.ANNOUNCEMENT);
         final LocalDate today = LocalDate.now();
         final LocalDate globalStart = this.properties.sync.announcementStartDate;
-        final PhaseResult result = forEachStock(stocks, stock -> {
+        final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: resume from the latest stored publish time minus a 7-day overlap.
             final LocalDateTime latest = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
                     _ -> this.announcementDao.maxAnnouncementTime(stock.id));
@@ -963,7 +966,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
             });
         });
-        finishTask(checkpointId, result, summary);
+        finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.ANNOUNCEMENT.name(), result.done);
     }
 
@@ -1133,7 +1136,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## checkpoint ##################################*/
 
-    private long beginTask(SyncTaskType taskType) {
+    /// Opens a checkpoint row for one phase.
+    ///
+    /// A previous attempt that crashed or failed left `status` in RUNNING/FAILED together with a
+    /// `cursor` watermark, so the new attempt resumes after that watermark. A completed (DONE)
+    /// phase resets the watermark and starts over; per-stock data checks then skip stored rows.
+    private TaskHandle beginTask(SyncTaskType taskType) {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, false, _ -> {
             StockSyncCheckpoint checkpoint = this.checkpointDao.findCheckpoint(taskType, ALL);
             final LocalDateTime now = LocalDateTime.now();
@@ -1144,19 +1152,44 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 checkpoint.status = SyncStatus.RUNNING;
                 checkpoint.startedTime = now;
                 this.checkpointDao.save(checkpoint);
-                return checkpoint.id;
+                return new TaskHandle(checkpoint.id, 0L, 0L);
             }
             final long id = checkpoint.id;
+            final long resumeAfterId;
+            final long doneBefore;
+            if (checkpoint.status == SyncStatus.RUNNING || checkpoint.status == SyncStatus.FAILED) {
+                resumeAfterId = parseCursor(checkpoint.cursor);
+                doneBefore = checkpoint.doneCount;
+            } else {
+                resumeAfterId = 0L;
+                doneBefore = 0L;
+            }
             this.checkpointDao.updateCheckpointField(id, "status", SyncStatus.RUNNING);
             this.checkpointDao.updateCheckpointField(id, "startedTime", now);
-            this.checkpointDao.updateCheckpointField(id, "doneCount", 0L);
-            this.checkpointDao.updateCheckpointField(id, "totalCount", 0L);
             this.checkpointDao.updateCheckpointField(id, "errorMsg", "");
-            return id;
+            if (resumeAfterId == 0L) {
+                this.checkpointDao.updateCheckpointField(id, "cursor", null);
+                this.checkpointDao.updateCheckpointField(id, "doneCount", 0L);
+                this.checkpointDao.updateCheckpointField(id, "totalCount", 0L);
+            }
+            return new TaskHandle(id, resumeAfterId, doneBefore);
         });
     }
 
-    private void finishTask(long checkpointId, PhaseResult result, SyncSummary summary) {
+    /// Parses the persisted stock-id watermark; any malformed value falls back to a full phase.
+    private static long parseCursor(String cursor) {
+        long value = 0L;
+        if (cursor != null) {
+            try {
+                value = Long.parseLong(cursor);
+            } catch (NumberFormatException e) {
+                LOG.warn("invalid checkpoint cursor '{}', restarting the phase from the beginning", cursor);
+            }
+        }
+        return value;
+    }
+
+    private void finishTask(TaskHandle task, PhaseResult result, SyncSummary summary) {
         final SyncStatus status = result.failed == 0 ? SyncStatus.DONE : SyncStatus.FAILED;
         // checkpoint.errorMsg is varchar(1000); a failed full-market phase can list thousands of codes.
         final String joined;
@@ -1166,12 +1199,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             joined = String.join(",", result.failedCodes);
         }
         final String error = compact(joined, 1000);
+        final long totalCount = result.total + result.skipped;
+        final long doneCount = task.doneBefore + result.done;
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-            this.checkpointDao.updateCheckpointField(checkpointId, "status", status);
-            this.checkpointDao.updateCheckpointField(checkpointId, "totalCount", result.total);
-            this.checkpointDao.updateCheckpointField(checkpointId, "doneCount", result.done);
-            this.checkpointDao.updateCheckpointField(checkpointId, "errorMsg", error);
-            this.checkpointDao.updateCheckpointField(checkpointId, "finishedTime", LocalDateTime.now());
+            this.checkpointDao.updateCheckpointField(task.id, "status", status);
+            this.checkpointDao.updateCheckpointField(task.id, "totalCount", totalCount);
+            this.checkpointDao.updateCheckpointField(task.id, "doneCount", doneCount);
+            this.checkpointDao.updateCheckpointField(task.id, "errorMsg", error);
+            this.checkpointDao.updateCheckpointField(task.id, "finishedTime", LocalDateTime.now());
         });
         if (result.failed > 0) {
             summary.failed += result.failed;
@@ -1188,47 +1223,105 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## concurrency ##################################*/
 
+    /// Stocks are taken in chunks of [STOCK_CHUNK_SIZE] ordered by id; a chunk runs concurrently and
+    /// only a fully successful chunk advances the `cursor` watermark. A crash therefore loses at most
+    /// one chunk, while the checkpoint never moves past a stock that was still in flight.
     private PhaseResult forEachStock(List<Stock> stocks, Consumer<Stock> action) {
+        return forEachStock(null, stocks, action);
+    }
+
+    private PhaseResult forEachStock(TaskHandle task, List<Stock> stocks, Consumer<Stock> action) {
         final PhaseResult result = new PhaseResult();
-        result.total = stocks.size();
-        if (stocks.isEmpty()) {
+        final long resumeAfterId;
+        if (task == null) {
+            resumeAfterId = 0L;
+        } else {
+            resumeAfterId = task.resumeAfterId;
+        }
+        final List<Stock> pending = new ArrayList<>(stocks.size());
+        for (Stock stock : stocks) {
+            if (stock.id > resumeAfterId) {
+                pending.add(stock);
+            } else {
+                result.skipped++;
+            }
+        }
+        pending.sort(Comparator.comparingLong(stock -> stock.id));
+        result.total = pending.size();
+        if (pending.isEmpty()) {
             return result;
         }
-        final List<Callable<Boolean>> tasks = new ArrayList<>(stocks.size());
-        for (Stock stock : stocks) {
-            tasks.add(() -> {
-                try {
-                    action.accept(stock);
-                    return Boolean.TRUE;
-                } catch (Exception e) {
-                    LOG.warn("sync stock {} failed: {}", stock.code, e.getMessage());
-                    synchronized (result.failedCodes) {
-                        if (result.failedCodes.size() < 500) {
-                            result.failedCodes.add(stock.code);
+        long done = 0L;
+        long cursor = resumeAfterId;
+        boolean contiguous = true;
+        for (int from = 0; from < pending.size(); from += STOCK_CHUNK_SIZE) {
+            final int to = Math.min(from + STOCK_CHUNK_SIZE, pending.size());
+            final List<Stock> chunk = pending.subList(from, to);
+            final List<Callable<Boolean>> tasks = new ArrayList<>(chunk.size());
+            for (Stock stock : chunk) {
+                tasks.add(() -> {
+                    try {
+                        action.accept(stock);
+                        return Boolean.TRUE;
+                    } catch (Exception e) {
+                        LOG.warn("sync stock {} failed: {}", stock.code, e.getMessage());
+                        synchronized (result.failedCodes) {
+                            if (result.failedCodes.size() < 500) {
+                                result.failedCodes.add(stock.code);
+                            }
                         }
+                        return Boolean.FALSE;
                     }
-                    return Boolean.FALSE;
-                }
-            });
+                });
+            }
+            final long chunkDone = invokeChunk(tasks);
+            done += chunkDone;
+            if (contiguous && chunkDone == chunk.size()) {
+                cursor = chunk.get(chunk.size() - 1).id;
+                advanceCheckpoint(task, cursor, done);
+            } else {
+                // Keep processing later chunks, but never persist a watermark past a failed chunk.
+                contiguous = false;
+            }
         }
+        result.done = done;
+        result.failed = pending.size() - done;
+        return result;
+    }
+
+    private long invokeChunk(List<Callable<Boolean>> tasks) {
+        long ok = 0L;
         try {
             final List<Future<Boolean>> futures = this.stockPool.invokeAll(tasks);
-            long ok = 0;
             for (Future<Boolean> future : futures) {
                 if (Boolean.TRUE.equals(future.get())) {
                     ok++;
                 }
             }
-            result.done = ok;
-            result.failed = stocks.size() - ok;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            result.failed = stocks.size();
+            ok = 0L;
         } catch (Exception e) {
             LOG.error("phase execution failed", e);
-            result.failed = stocks.size();
+            ok = 0L;
         }
-        return result;
+        return ok;
+    }
+
+    /// Persists the watermark after a fully successful chunk so a restart can resume after it.
+    private void advanceCheckpoint(TaskHandle task, long cursor, long done) {
+        if (task == null) {
+            return;
+        }
+        final long doneCount = task.doneBefore + done;
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            this.checkpointDao.updateCheckpointField(task.id, "cursor", Long.toString(cursor));
+            this.checkpointDao.updateCheckpointField(task.id, "doneCount", doneCount);
+        });
+    }
+
+    /// Checkpoint row id plus the stock-id watermark a resumed attempt starts after.
+    private record TaskHandle(long id, long resumeAfterId, long doneBefore) {
     }
 
     /// Mutable per-phase counters.
@@ -1239,6 +1332,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         long done;
 
         long failed;
+
+        /// Stocks skipped because the checkpoint watermark already covered them.
+        long skipped;
 
         final List<String> failedCodes = new ArrayList<>();
 
