@@ -28,7 +28,7 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
         product = newSegment(stock.id, reportDate, SegmentType.PRODUCT, "白酒");
         final StockBusinessSegment region;
         region = newSegment(stock.id, reportDate, SegmentType.REGION, "华东");
-        dao.saveSegments(List.of(product, region));
+        dao.batchSave(List.of(product, region));
         final Set<String> expected;
         expected = Set.of(
                 StockBusinessSegmentDao.segmentKey(reportDate, SegmentType.PRODUCT, "白酒"),
@@ -46,7 +46,7 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
         stockDao.saveStock(covered);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
-        dao.saveSegments(List.of(newSegment(covered.id, reportDate, SegmentType.PRODUCT, "白酒")));
+        dao.batchSave(List.of(newSegment(covered.id, reportDate, SegmentType.PRODUCT, "白酒")));
         final Stock missing;
         missing = newStock(uniqueCode());
         stockDao.saveStock(missing);
@@ -68,7 +68,7 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
         stockDao.saveStock(stock);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
-        dao.saveSegments(List.of(newSegment(stock.id, reportDate, SegmentType.PRODUCT, "白酒")));
+        dao.batchSave(List.of(newSegment(stock.id, reportDate, SegmentType.PRODUCT, "白酒")));
         dao.deleteByStocks(List.of(stock.id));
         final Set<String> keys;
         keys = dao.querySegmentKeys(stock.id);

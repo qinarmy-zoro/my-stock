@@ -21,7 +21,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final StockBusiness business;
         business = newBusiness(stock.id);
         business.mainBusiness = "dao-test-main-business";
-        dao.saveBusiness(business);
+        dao.save(business);
         assertTrue(business.id > 0L, "saveBusiness must generate a Snowflake id");
         final StockBusiness found;
         found = dao.findBusiness(stock.id);
@@ -46,7 +46,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final Stock covered;
         covered = newStock(uniqueCode());
         stockDao.saveStock(covered);
-        dao.saveBusiness(newBusiness(covered.id));
+        dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
         stockDao.saveStock(missing);
@@ -66,7 +66,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final Stock covered;
         covered = newStock(uniqueCode());
         stockDao.saveStock(covered);
-        dao.saveBusiness(newBusiness(covered.id));
+        dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
         stockDao.saveStock(missing);
@@ -86,7 +86,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final Stock stock;
         stock = newStock(uniqueCode());
         stockDao.saveStock(stock);
-        dao.saveBusiness(newBusiness(stock.id));
+        dao.save(newBusiness(stock.id));
         assertTrue(dao.countCoveredStocks() >= 1L, "covered stock count must include the fixture");
     }
 
@@ -96,7 +96,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final Stock covered;
         covered = newStock(uniqueCode());
         stockDao.saveStock(covered);
-        dao.saveBusiness(newBusiness(covered.id));
+        dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
         stockDao.saveStock(missing);
@@ -113,7 +113,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
         final Stock stock;
         stock = newStock(uniqueCode());
         stockDao.saveStock(stock);
-        dao.saveBusiness(newBusiness(stock.id));
+        dao.save(newBusiness(stock.id));
         dao.deleteByStocks(List.of(stock.id));
         final StockBusiness deleted;
         deleted = dao.findBusiness(stock.id);

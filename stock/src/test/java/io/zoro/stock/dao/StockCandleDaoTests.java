@@ -30,7 +30,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         firstCandle = newCandle(stock.id, first, BigDecimal.valueOf(10.500), null);
         final StockCandle secondCandle;
         secondCandle = newCandle(stock.id, second, BigDecimal.valueOf(11.000), BigDecimal.valueOf(10.500));
-        dao.saveCandles(List.of(firstCandle, secondCandle));
+        dao.batchSave(List.of(firstCandle, secondCandle));
         final LocalDate max;
         max = dao.maxCandleDate(stock.id);
         assertEquals(second, max, "maxCandleDate must return the latest trade date");
@@ -50,7 +50,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         first = LocalDate.of(2020, 1, 2);
         final LocalDate second;
         second = LocalDate.of(2020, 1, 3);
-        dao.saveCandles(List.of(
+        dao.batchSave(List.of(
                 newCandle(gapped.id, first, BigDecimal.valueOf(10.000), null),
                 newCandle(gapped.id, second, BigDecimal.valueOf(10.500), null)));
         final Stock complete;
@@ -59,7 +59,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         final StockCandle completeLatest;
         completeLatest = newCandle(complete.id, second, BigDecimal.valueOf(10.500), BigDecimal.valueOf(10.000));
         completeLatest.chgPct = BigDecimal.valueOf(5.0000);
-        dao.saveCandles(List.of(
+        dao.batchSave(List.of(
                 newCandle(complete.id, first, BigDecimal.valueOf(10.000), null),
                 completeLatest));
         final List<Stock> stocks;
@@ -80,7 +80,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         stockDao.saveStock(stock);
         final LocalDate tradeDate;
         tradeDate = LocalDate.of(2020, 1, 2);
-        dao.saveCandles(List.of(newCandle(stock.id, tradeDate, BigDecimal.valueOf(10.000), null)));
+        dao.batchSave(List.of(newCandle(stock.id, tradeDate, BigDecimal.valueOf(10.000), null)));
         final LocalDate min;
         min = dao.minCandleDate();
         final LocalDate max;
@@ -100,7 +100,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         final Stock covered;
         covered = newStock(uniqueCode());
         stockDao.saveStock(covered);
-        dao.saveCandles(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
+        dao.batchSave(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         final List<Stock> stocks;
         stocks = dao.queryStocksMissing();
@@ -118,7 +118,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         final Stock stock;
         stock = newStock(uniqueCode());
         stockDao.saveStock(stock);
-        dao.saveCandles(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
+        dao.batchSave(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         assertTrue(dao.countCoveredStocks() >= 1L, "covered stock count must include the fixture");
     }
@@ -129,7 +129,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         final Stock covered;
         covered = newStock(uniqueCode());
         stockDao.saveStock(covered);
-        dao.saveCandles(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
+        dao.batchSave(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         final Stock missing;
         missing = newStock(uniqueCode());
@@ -147,7 +147,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         final Stock stock;
         stock = newStock(uniqueCode());
         stockDao.saveStock(stock);
-        dao.saveCandles(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
+        dao.batchSave(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         dao.deleteByStocks(List.of(stock.id));
         final LocalDate max;

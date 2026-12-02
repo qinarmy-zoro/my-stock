@@ -5,7 +5,10 @@ import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockCandleDao;
-import io.zoro.stock.domain.*;
+import io.zoro.stock.domain.AdjustType;
+import io.zoro.stock.domain.Stock;
+import io.zoro.stock.domain.StockCandle_;
+import io.zoro.stock.domain.Stock_;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
@@ -45,13 +48,6 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .limit(CONST_1)
                 .asQuery();
         return session().queryOne(stmt, BigDecimal.class);
-    }
-
-    @Override
-    public void saveCandles(List<StockCandle> candles) {
-        if (!candles.isEmpty()) {
-            session().batchSave(candles, LiteralMode.PREFERENCE);
-        }
     }
 
     @Override
@@ -147,6 +143,11 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .where(StockCandle_.stockId.in(SQLs::rowLiteral, stockIds))
                 .asDelete();
         session().update(stmt);
+    }
+
+    @Override
+    protected LiteralMode batchSaveLiteralMode() {
+        return LiteralMode.PREFERENCE;
     }
 
     /// Stocks whose turnover rate is still stored as a ratio, i.e. every value is below 2%.

@@ -1,6 +1,7 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Delete;
+import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.SubQuery;
 import io.army.criteria.impl.Postgres;
@@ -37,11 +38,6 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
     }
 
     @Override
-    public void saveBusiness(StockBusiness business) {
-        session().save(business);
-    }
-
-    @Override
     public List<Stock> queryStocksWithBusinessData() {
         final Select stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
@@ -69,7 +65,7 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
                 .select(count(SQLs.DISTINCT, StockBusiness_.stockId).as("cnt"))
                 .from(StockBusiness_.T, AS, "t")
                 .asQuery();
-        return session().queryOne(stmt, Long.class);
+        return session().queryOneNonNull(stmt, Long.class);
     }
 
     @Override
@@ -97,6 +93,12 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
         session().update(stmt);
     }
 
+
+    @Override
+    protected LiteralMode batchSaveLiteralMode() {
+        return LiteralMode.PREFERENCE;
+    }
+
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
         final SubQuery stmt = SQLs.subQuery()
@@ -106,5 +108,6 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
                 .asQuery();
         return stmt;
     }
+
 
 }

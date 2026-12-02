@@ -1,7 +1,6 @@
 package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockCandle;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -14,8 +13,6 @@ public interface StockCandleDao extends BaseDao {
 
     /// Close price of the latest stored candle, used as the base for derived fields.
     BigDecimal lastCandleClose(long stockId);
-
-    void saveCandles(List<StockCandle> candles);
 
     /// Stocks whose latest candle (with at least two rows) is missing a derived field.
     List<Stock> queryStocksWithCandleGap();

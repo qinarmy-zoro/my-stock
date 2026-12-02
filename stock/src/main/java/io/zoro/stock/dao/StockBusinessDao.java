@@ -10,8 +10,6 @@ public interface StockBusinessDao extends BaseDao {
 
     StockBusiness findBusiness(long stockId);
 
-    void saveBusiness(StockBusiness business);
-
     /// Stocks that already carry a business intro row.
     List<Stock> queryStocksWithBusinessData();
 

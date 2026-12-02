@@ -2,7 +2,6 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.SegmentType;
 import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockBusinessSegment;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -12,8 +11,6 @@ import java.util.Set;
 public interface StockBusinessSegmentDao extends BaseDao {
 
     Set<String> querySegmentKeys(long stockId);
-
-    void saveSegments(List<StockBusinessSegment> segments);
 
     /// Stocks that already carry business segment rows.
     List<Stock> queryStocksWithSegments();

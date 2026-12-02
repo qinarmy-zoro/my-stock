@@ -598,7 +598,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 // PostgreSQL caps a statement at 65,535 bind parameters; chunk to stay below it.
                 this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
                     for (int from = 0; from < candles.size(); from += CANDLE_BATCH_SIZE) {
-                        this.candleDao.saveCandles(candles.subList(from, Math.min(from + CANDLE_BATCH_SIZE, candles.size())));
+                        this.candleDao.batchSave(candles.subList(from, Math.min(from + CANDLE_BATCH_SIZE, candles.size())));
                     }
                 });
             }
@@ -674,7 +674,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     business.productName = AkToolsClient.str(row, "产品名称");
                     business.businessScope = AkToolsClient.str(row, "经营范围");
                     business.source = "THS";
-                    this.businessDao.saveBusiness(business);
+                    this.businessDao.save(business);
                 }
 
                 if (!segmentRows.isEmpty()) {
@@ -713,7 +713,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                         keys.add(segmentKey);
                     }
                     if (!toSave.isEmpty()) {
-                        this.segmentDao.saveSegments(toSave);
+                        this.segmentDao.batchSave(toSave);
                     }
                 }
             });
