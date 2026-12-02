@@ -1,6 +1,7 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Delete;
+import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.SubQuery;
 import io.army.criteria.impl.Postgres;
@@ -60,7 +61,7 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
     @Override
     public void saveCandles(List<StockCandle> candles) {
         if (!candles.isEmpty()) {
-            session().batchSave(candles);
+            session().batchSave(candles, LiteralMode.PREFERENCE);
         }
     }
 

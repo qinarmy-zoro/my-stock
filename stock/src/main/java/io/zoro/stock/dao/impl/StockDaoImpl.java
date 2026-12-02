@@ -1,5 +1,6 @@
 package io.zoro.stock.dao.impl;
 
+import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
@@ -43,7 +44,7 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
 
     @Override
     public void saveStock(Stock stock) {
-        session().save(stock);
+        session().save(stock, LiteralMode.PREFERENCE);
     }
 
     @Override
