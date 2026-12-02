@@ -95,6 +95,11 @@ public class AkToolsClient {
         return getArray("stock_profile_cninfo", Map.of("symbol", code));
     }
 
+    /// IPO issue info (`stock_ipo_info`, Sina). Returns `item` / `value` rows.
+    public List<Map<String, Object>> stockIpoInfo(String code) {
+        return getArray("stock_ipo_info", Map.of("symbol", code));
+    }
+
     /// Main business introduction (`stock_zyjs_ths`).
     public List<Map<String, Object>> mainBusiness(String code) {
         return getArray("stock_zyjs_ths", Map.of("symbol", code));

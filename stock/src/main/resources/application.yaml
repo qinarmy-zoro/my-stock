@@ -15,15 +15,14 @@ spring:
       connection-timeout: 30000
 
 army:
-  ddl:
-    mode: UPDATE
-  sql:
-  log-mode: OFF
   stock:
     database: PostgreSQL
     dialect: POSTGRE18
     ddl:
       mode: UPDATE
+    sql:
+      log:
+        mode: DEBUG
 
 stock:
   aktools:
@@ -43,8 +42,3 @@ stock:
     announcement-start-date: 1990-01-01
     download-pdf: true
 
-logging:
-  level:
-    root: INFO
-    io.zoro.stock: INFO
-    io.army: WARN

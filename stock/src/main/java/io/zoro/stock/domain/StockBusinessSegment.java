@@ -2,7 +2,6 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,7 +20,7 @@ import java.time.LocalDate;
                         fieldList = {"stockId", "reportDate", "segmentType", "segmentName"})
         },
         comment = "主营构成")
-public class StockBusinessSegment extends BaseDomain<StockBusinessSegment> implements FieldAccessPojo {
+public class StockBusinessSegment extends BaseDomain<StockBusinessSegment> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200969464"))
     @Column

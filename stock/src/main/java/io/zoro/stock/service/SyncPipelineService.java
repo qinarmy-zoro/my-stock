@@ -26,11 +26,14 @@ public interface SyncPipelineService {
     /// Fetch the latest market stock list and rebuild boards (idempotent upsert).
     void syncMarketListAndBoard(SyncSummary summary);
 
-    /// Run the five per-stock phases in order: company → candle → business → capital → announcement.
+    /// Run the per-stock phases in order: company → ipo → candle → business → capital → announcement.
     void runPerStockPhases(List<Stock> stocks, SyncSummary summary);
 
     /// Company profile + industry phase only.
     void runCompanyPhase(List<Stock> stocks, SyncSummary summary);
+
+    /// IPO issue price phase only.
+    void runIpoPhase(List<Stock> stocks, SyncSummary summary);
 
     /// Daily candle phase only.
     void runCandlePhase(List<Stock> stocks, SyncSummary summary);

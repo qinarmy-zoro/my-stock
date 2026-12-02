@@ -36,6 +36,13 @@ public class HistoricalBackfillServiceImpl implements HistoricalBackfillService 
                     + "or not exists (select 1 from stock_announcement a where a.stock_id = s.id) "
                     + "order by s.id";
 
+    /// Stocks still lacking an IPO issue price. The IPO interface is separate from the per-stock
+    /// phases, so it is backfilled on its own instead of dragging a stock through every phase.
+    private static final String IPO_MISSING_SQL =
+            "select s.id, s.exchange, s.code, s.name from stock s "
+                    + "where s.issue_price is null "
+                    + "order by s.id";
+
     private final SyncPipelineService pipeline;
 
     private final DataSource dataSource;
@@ -48,22 +55,34 @@ public class HistoricalBackfillServiceImpl implements HistoricalBackfillService 
     @Override
     public void run(SyncSummary summary) {
         final List<Stock> missing;
-        missing = queryMissingStocks();
+        missing = queryStocks(MISSING_COVERAGE_SQL);
         LOG.info("[step2] {} stocks missing coverage, backfilling", missing.size());
+        if (!missing.isEmpty()) {
+            summary.total += missing.size();
+            this.pipeline.runPerStockPhases(missing, summary);
+            this.pipeline.downloadPendingPdfs(200);
+        }
+        backfillIpoPrices(summary);
+        LOG.info("[step2] backfill done");
+    }
+
+    /// Backfill the issue price for stocks whose coverage is complete but `issue_price` is null.
+    private void backfillIpoPrices(SyncSummary summary) {
+        final List<Stock> missing;
+        missing = queryStocks(IPO_MISSING_SQL);
+        LOG.info("[step2] {} stocks missing issue price, backfilling", missing.size());
         if (missing.isEmpty()) {
             return;
         }
         summary.total += missing.size();
-        this.pipeline.runPerStockPhases(missing, summary);
-        this.pipeline.downloadPendingPdfs(200);
-        LOG.info("[step2] backfill done");
+        this.pipeline.runIpoPhase(missing, summary);
     }
 
-    private List<Stock> queryMissingStocks() {
+    private List<Stock> queryStocks(String sql) {
         final List<Stock> stocks = new ArrayList<>();
         try (Connection conn = this.dataSource.getConnection();
              Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(MISSING_COVERAGE_SQL)) {
+             ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
                 final Stock stock = new Stock();
                 stock.id = rs.getLong(1);

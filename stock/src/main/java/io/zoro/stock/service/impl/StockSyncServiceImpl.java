@@ -46,11 +46,12 @@ import java.util.regex.Pattern;
 /// 1. `STOCK_LIST` — fetch the whole market list and upsert `stock`
 /// 2. `BOARD` — build boards from code prefixes and backfill `stock.board_id`
 /// 3. `COMPANY` — company profile + industry (`stock_company`, `stock_industry`)
-/// 4. `CANDLE` — incremental qfq daily candles
-/// 5. `BUSINESS` — main business + business segments
-/// 6. `CAPITAL` — capital parties and holdings
-/// 7. `ANNOUNCEMENT` — announcement metadata
-/// 8. PDF transfer — download pending PDFs and upload to MinIO
+/// 4. `IPO` — IPO issue price into `stock.issue_price`
+/// 5. `CANDLE` — incremental qfq daily candles
+/// 6. `BUSINESS` — main business + business segments
+/// 7. `CAPITAL` — capital parties and holdings
+/// 8. `ANNOUNCEMENT` — announcement metadata
+/// 9. PDF transfer — download pending PDFs and upload to MinIO
 ///
 /// ### Idempotency
 /// Each phase loads existing unique keys before inserting, so re-running never duplicates rows.
@@ -146,6 +147,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             final List<Stock> stocks = List.of(stock);
             summary.total = 1;
             syncCompanyPhase(stocks, summary);
+            syncIpoPhase(stocks, summary);
             syncCandlePhase(stocks, summary);
             syncBusinessPhase(stocks, summary);
             syncCapitalPhase(stocks, summary);
@@ -198,6 +200,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     @Override
     public void runPerStockPhases(List<Stock> stocks, SyncSummary summary) {
         syncCompanyPhase(stocks, summary);
+        syncIpoPhase(stocks, summary);
         syncCandlePhase(stocks, summary);
         syncBusinessPhase(stocks, summary);
         syncCapitalPhase(stocks, summary);
@@ -207,6 +210,11 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     @Override
     public void runCompanyPhase(List<Stock> stocks, SyncSummary summary) {
         syncCompanyPhase(stocks, summary);
+    }
+
+    @Override
+    public void runIpoPhase(List<Stock> stocks, SyncSummary summary) {
+        syncIpoPhase(stocks, summary);
     }
 
     @Override
@@ -252,6 +260,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             LOG.info("full sync started, {} stocks", stocks.size());
 
             syncCompanyPhase(stocks, summary);
+            syncIpoPhase(stocks, summary);
             syncCandlePhase(stocks, summary);
             syncBusinessPhase(stocks, summary);
             syncCapitalPhase(stocks, summary);
@@ -477,6 +486,34 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             industryIds.put(name, industry.id);
             return industry.id;
         }
+    }
+
+    /*################################## phase: ipo ##################################*/
+
+    private void syncIpoPhase(List<Stock> stocks, SyncSummary summary) {
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            // Incremental: a stock whose issue price is already stored must not be requested again.
+            if (stock.issuePrice != null) {
+                return;
+            }
+            final List<Map<String, Object>> rows = this.akToolsClient.stockIpoInfo(stock.code);
+            Map<String, Object> priceRow = null;
+            for (Map<String, Object> row : rows) {
+                final String item = AkToolsClient.str(row, "item", "项目");
+                if (item != null && item.startsWith("发行价")) {
+                    priceRow = row;
+                    break;
+                }
+            }
+            final BigDecimal issuePrice;
+            issuePrice = priceRow == null ? null : AkToolsClient.decimal(priceRow, "value", "值");
+            if (issuePrice == null) {
+                return;
+            }
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                    _ -> this.dao.updateStockField(stock.id, "issuePrice", issuePrice));
+        });
+        summary.tableCounts.put("IPO", result.done);
     }
 
     /*################################## phase: candle ##################################*/

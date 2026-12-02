@@ -2,15 +2,15 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /// Domain entity representing a **listed A-share stock**.
 ///
 /// <p>Maps to `stock_db.stock` with a unique composite index on `(exchange, code)`.
-/// One row per stock, holding the identity and listing status only; business details live in
-/// {@link StockCompany} / {@link StockBusiness}.</p>
+/// One row per stock, holding the identity, listing status and IPO issue price; business details
+/// live in {@link StockCompany} / {@link StockBusiness}.</p>
 ///
 /// ### Table Schema Overview
 /// | Column           | Type           | Description                          |
@@ -23,6 +23,7 @@ import java.time.LocalDate;
 /// | `board_id`       | `BIGINT`       | {@link StockBoard} reference         |
 /// | `industry_id`    | `BIGINT`       | {@link StockIndustry} reference      |
 /// | `listing_date`   | `DATE`         | listing date                         |
+/// | `issue_price`    | `NUMERIC(12,3)`| IPO issue price (yuan)               |
 ///
 /// @see StockStatus
 /// @see BaseDomain
@@ -31,7 +32,7 @@ import java.time.LocalDate;
                 @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"exchange", "code"})
         },
         comment = "股票")
-public class Stock extends BaseDomain<Stock> implements FieldAccessPojo {
+public class Stock extends BaseDomain<Stock> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200963440"))
     @Column
@@ -63,5 +64,8 @@ public class Stock extends BaseDomain<Stock> implements FieldAccessPojo {
 
     @Column(comment = "退市日期")
     public LocalDate delistingDate;
+
+    @Column(precision = 12, scale = 3, comment = "发行价(元)")
+    public BigDecimal issuePrice;
 
 }

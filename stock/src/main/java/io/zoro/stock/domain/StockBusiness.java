@@ -2,7 +2,6 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
 /// Domain entity representing a **main business introduction** (one row per stock).
 ///
@@ -14,7 +13,7 @@ import io.army.pojo.FieldAccessPojo;
 @Table(name = "stock_business",
         indexes = @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = "stockId"),
         comment = "主营介绍")
-public class StockBusiness extends BaseDomain<StockBusiness> implements FieldAccessPojo {
+public class StockBusiness extends BaseDomain<StockBusiness> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200968459"))
     @Column

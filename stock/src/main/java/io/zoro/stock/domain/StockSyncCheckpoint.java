@@ -2,7 +2,6 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
 import java.time.LocalDateTime;
 
@@ -20,10 +19,9 @@ import java.time.LocalDateTime;
 @Table(name = "stock_sync_checkpoint",
         indexes = {
                 @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"taskType", "targetKey"}),
-                @Index(name = "${DEFAULT_VALUE}", fieldList = "status")
         },
         comment = "同步断点")
-public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> implements FieldAccessPojo {
+public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200973474"))
     @Column

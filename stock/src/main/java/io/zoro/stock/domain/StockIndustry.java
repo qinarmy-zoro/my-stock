@@ -2,7 +2,6 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
 /// Domain entity representing an **industry** (行业).
 ///
@@ -15,7 +14,7 @@ import io.army.pojo.FieldAccessPojo;
                 @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"source", "name"})
         },
         comment = "行业")
-public class StockIndustry extends BaseDomain<StockIndustry> implements FieldAccessPojo {
+public class StockIndustry extends BaseDomain<StockIndustry> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200966450"))
     @Column

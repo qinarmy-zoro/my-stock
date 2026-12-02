@@ -2,7 +2,6 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
-import io.army.pojo.FieldAccessPojo;
 
 import java.time.LocalDateTime;
 
@@ -27,7 +26,7 @@ import java.time.LocalDateTime;
                 @Index(name = "${DEFAULT_VALUE}", fieldList = {"stockId"}),
         },
         comment = "公告 PDF 元数据")
-public class StockAnnouncement extends BaseDomain<StockAnnouncement> implements FieldAccessPojo {
+public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
 
     @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200970468"))
     @Column
