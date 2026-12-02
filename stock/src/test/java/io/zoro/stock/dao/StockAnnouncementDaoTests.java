@@ -75,11 +75,11 @@ public class StockAnnouncementDaoTests extends AbstractDaoTests {
         announcement = newAnnouncement(stock.id, "title-a", LocalDateTime.of(2024, 12, 31, 9, 30, 0));
         dao.save(announcement);
         dao.updateAnnouncementField(announcement.id, "downloadStatus", AnnouncementStatus.FAILED);
-        final List<StockAnnouncement> failed;
-        failed = dao.queryAnnouncementsByStatus(AnnouncementStatus.FAILED, 50);
-        final boolean updated;
-        updated = failed.stream().anyMatch(item -> item.id == announcement.id);
-        assertTrue(updated, "updateAnnouncementField must switch the download status");
+        final StockAnnouncement updated;
+        updated = dao.findById(StockAnnouncement.class, announcement.id);
+        final boolean switched;
+        switched = updated != null && updated.downloadStatus == AnnouncementStatus.FAILED;
+        assertTrue(switched, "updateAnnouncementField must switch the download status");
     }
 
     @Test

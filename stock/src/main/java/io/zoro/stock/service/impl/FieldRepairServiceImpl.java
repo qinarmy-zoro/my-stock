@@ -83,7 +83,8 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
         // 1) Tencent `turnover` was stored as a ratio; rescale every existing value to a percentage.
         final long turnoverRows;
-        turnoverRows = this.candleDao.rescaleCandleTurnoverRatio();
+        turnoverRows = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, false,
+                _ -> this.candleDao.rescaleCandleTurnoverRatio());
         repaired += turnoverRows;
         LOG.info("[step3] rescaled {} candle turnover rows from ratio to percent", turnoverRows);
 
@@ -137,7 +138,8 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     private void repairCandleGaps(SyncSummary summary) {
         final List<Stock> gapStocks;
-        gapStocks = this.candleDao.queryStocksWithCandleGap();
+        gapStocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.candleDao.queryStocksWithCandleGap());
         if (gapStocks.isEmpty()) {
             return;
         }
@@ -151,7 +153,8 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     private void repairCompanyNullFields(SyncSummary summary) {
         final List<Stock> companyStocks;
-        companyStocks = this.companyDao.queryStocksWithCompanyNullFields();
+        companyStocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.companyDao.queryStocksWithCompanyNullFields());
         if (companyStocks.isEmpty()) {
             return;
         }
@@ -167,16 +170,18 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     /// Union of stocks already carrying a business intro or business segment row.
     private List<Stock> businessStocks() {
-        final Map<Long, Stock> merged = new LinkedHashMap<>();
-        for (Stock stock : this.businessDao.queryStocksWithBusinessData()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        for (Stock stock : this.segmentDao.queryStocksWithSegments()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        final List<Stock> stocks;
-        stocks = new ArrayList<>(merged.values());
-        return stocks;
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true, _ -> {
+            final Map<Long, Stock> merged = new LinkedHashMap<>();
+            for (Stock stock : this.businessDao.queryStocksWithBusinessData()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            for (Stock stock : this.segmentDao.queryStocksWithSegments()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            final List<Stock> stocks;
+            stocks = new ArrayList<>(merged.values());
+            return stocks;
+        });
     }
 
     private static List<Long> stockIdsOf(List<Stock> stocks) {

@@ -1,8 +1,10 @@
 package io.zoro.stock.service;
 
+import io.army.spring.sync.TransactionTemplate;
 import io.zoro.stock.dao.*;
 import io.zoro.stock.domain.*;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -34,9 +36,13 @@ public class FullSyncVerifier {
 
     private final StockSyncService stockSyncService;
 
-    public FullSyncVerifier(StockDao stockDao, StockCompanyDao companyDao, StockCandleDao candleDao,
-                            StockBusinessDao businessDao, StockCapitalHoldingDao holdingDao,
-                            StockAnnouncementDao announcementDao, StockSyncService stockSyncService) {
+    private final TransactionTemplate transactionTemplate;
+
+    public FullSyncVerifier(TransactionTemplate transactionTemplate, StockDao stockDao, StockCompanyDao companyDao,
+                            StockCandleDao candleDao, StockBusinessDao businessDao,
+                            StockCapitalHoldingDao holdingDao, StockAnnouncementDao announcementDao,
+                            StockSyncService stockSyncService) {
+        this.transactionTemplate = transactionTemplate;
         this.stockDao = stockDao;
         this.companyDao = companyDao;
         this.candleDao = candleDao;
@@ -56,38 +62,40 @@ public class FullSyncVerifier {
             report.put("lastFinishedTime", summary.finishedTime);
         }
         try {
-            final long stocks = this.stockDao.rowCount(Stock.class);
-            report.put("stockCount", stocks);
-            final Map<String, Object> tables = new LinkedHashMap<>();
-            tables.put("company", coverage("公司档案", this.companyDao.rowCount(StockCompany.class),
-                    this.companyDao.countCoveredStocks(), stocks,
-                    () -> this.companyDao.querySampleMissingStockCodes(10)));
-            tables.put("candle", coverage("日线", this.candleDao.rowCount(StockCandle.class),
-                    this.candleDao.countCoveredStocks(), stocks,
-                    () -> this.candleDao.querySampleMissingStockCodes(10)));
-            tables.put("business", coverage("主营业务", this.businessDao.rowCount(StockBusiness.class),
-                    this.businessDao.countCoveredStocks(), stocks,
-                    () -> this.businessDao.querySampleMissingStockCodes(10)));
-            tables.put("capital", coverage("股东", this.holdingDao.rowCount(StockCapitalHolding.class),
-                    this.holdingDao.countCoveredStocks(), stocks,
-                    () -> this.holdingDao.querySampleMissingStockCodes(10)));
-            tables.put("announcement", coverage("公告元数据", this.announcementDao.rowCount(StockAnnouncement.class),
-                    this.announcementDao.countCoveredStocks(), stocks,
-                    () -> this.announcementDao.querySampleMissingStockCodes(10)));
-            report.put("tables", tables);
-            report.put("announcementStats", announcementStats());
-            report.put("candleRange", candleRange());
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, true, _ -> {
+                final long stocks = this.stockDao.rowCount(Stock.class);
+                report.put("stockCount", stocks);
+                final Map<String, Object> tables = new LinkedHashMap<>();
+                tables.put("company", coverage("公司档案", this.companyDao.rowCount(StockCompany.class),
+                        this.companyDao.countCoveredStocks(), stocks,
+                        () -> this.companyDao.querySampleMissingStockCodes(10)));
+                tables.put("candle", coverage("日线", this.candleDao.rowCount(StockCandle.class),
+                        this.candleDao.countCoveredStocks(), stocks,
+                        () -> this.candleDao.querySampleMissingStockCodes(10)));
+                tables.put("business", coverage("主营业务", this.businessDao.rowCount(StockBusiness.class),
+                        this.businessDao.countCoveredStocks(), stocks,
+                        () -> this.businessDao.querySampleMissingStockCodes(10)));
+                tables.put("capital", coverage("股东", this.holdingDao.rowCount(StockCapitalHolding.class),
+                        this.holdingDao.countCoveredStocks(), stocks,
+                        () -> this.holdingDao.querySampleMissingStockCodes(10)));
+                tables.put("announcement", coverage("公告元数据", this.announcementDao.rowCount(StockAnnouncement.class),
+                        this.announcementDao.countCoveredStocks(), stocks,
+                        () -> this.announcementDao.querySampleMissingStockCodes(10)));
+                report.put("tables", tables);
+                report.put("announcementStats", announcementStats());
+                report.put("candleRange", candleRange());
 
-            final long companyMissing = number(map(tables.get("company")).get("missingStocks"));
-            final long candleMissing = number(map(tables.get("candle")).get("missingStocks"));
-            final long pending = number(map(report.get("announcementStats")).get("pending"));
-            final boolean complete = !running && stocks > 0
-                    && companyMissing == 0 && candleMissing == 0 && pending == 0;
-            report.put("complete", complete);
-            report.put("conclusion", complete
-                    ? "全量数据已拉取完成"
-                    : "尚未完成：公司缺失 " + companyMissing + "，日线缺失 " + candleMissing
-                      + "，公告待下载 " + pending);
+                final long companyMissing = number(map(tables.get("company")).get("missingStocks"));
+                final long candleMissing = number(map(tables.get("candle")).get("missingStocks"));
+                final long pending = number(map(report.get("announcementStats")).get("pending"));
+                final boolean complete = !running && stocks > 0
+                        && companyMissing == 0 && candleMissing == 0 && pending == 0;
+                report.put("complete", complete);
+                report.put("conclusion", complete
+                        ? "全量数据已拉取完成"
+                        : "尚未完成：公司缺失 " + companyMissing + "，日线缺失 " + candleMissing
+                          + "，公告待下载 " + pending);
+            });
         } catch (RuntimeException e) {
             report.put("complete", false);
             report.put("error", e.getMessage());

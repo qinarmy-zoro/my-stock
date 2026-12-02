@@ -1,11 +1,10 @@
 package io.zoro.stock.service;
 
-import io.army.dao.SyncBaseDao;
+
+import io.army.spring.sync.SyncBaseService;
 
 /// Marker interface for services backed by an Army DAO.
-public interface BaseService {
+public interface BaseService extends SyncBaseService {
 
-    /// The DAO used by the default transaction helpers of the base service.
-    SyncBaseDao getDao();
 
 }

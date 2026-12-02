@@ -9,6 +9,7 @@ import io.zoro.stock.service.SyncSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -53,7 +54,7 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
     }
 
     @Override
-    public StockDao getDao() {
+    protected StockDao getDao() {
         return this.stockDao;
     }
 
@@ -73,31 +74,34 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
 
     /// Union of stocks missing a company profile, candle, business intro, holding or announcement.
     private List<Stock> missingCoverage() {
-        final Map<Long, Stock> merged = new LinkedHashMap<>();
-        for (Stock stock : this.companyDao.queryStocksMissing()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        for (Stock stock : this.candleDao.queryStocksMissing()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        for (Stock stock : this.businessDao.queryStocksMissing()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        for (Stock stock : this.holdingDao.queryStocksMissing()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        for (Stock stock : this.announcementDao.queryStocksMissing()) {
-            merged.putIfAbsent(stock.id, stock);
-        }
-        final List<Stock> missing;
-        missing = new ArrayList<>(merged.values());
-        return missing;
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true, _ -> {
+            final Map<Long, Stock> merged = new LinkedHashMap<>();
+            for (Stock stock : this.companyDao.queryStocksMissing()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            for (Stock stock : this.candleDao.queryStocksMissing()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            for (Stock stock : this.businessDao.queryStocksMissing()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            for (Stock stock : this.holdingDao.queryStocksMissing()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            for (Stock stock : this.announcementDao.queryStocksMissing()) {
+                merged.putIfAbsent(stock.id, stock);
+            }
+            final List<Stock> missing;
+            missing = new ArrayList<>(merged.values());
+            return missing;
+        });
     }
 
     /// Backfill the issue price for stocks whose coverage is complete but `issue_price` is null.
     private void backfillIpoPrices(SyncSummary summary) {
         final List<Stock> missing;
-        missing = this.stockDao.queryStocksMissingIssuePrice();
+        missing = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> this.stockDao.queryStocksMissingIssuePrice());
         LOG.info("[step2] {} stocks missing issue price, backfilling", missing.size());
         if (missing.isEmpty()) {
             return;
