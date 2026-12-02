@@ -66,7 +66,7 @@ public class StockCandle extends BaseDomain<StockCandle> {
     @Column(precision = 12, scale = 3, updatable = false, comment = "涨跌额")
     public BigDecimal changeAmount;
 
-    @Column(precision = 9, scale = 3, updatable = false, comment = "换手率(%)")
+    @Column(precision = 9, scale = 3, comment = "换手率(%)")
     public BigDecimal turnoverRate;
 
 }

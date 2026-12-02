@@ -1,9 +1,6 @@
 package io.zoro.stock.dao.impl;
 
-import io.army.criteria.Delete;
-import io.army.criteria.LiteralMode;
-import io.army.criteria.Select;
-import io.army.criteria.SubQuery;
+import io.army.criteria.*;
 import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
@@ -11,11 +8,7 @@ import io.zoro.stock.dao.StockCandleDao;
 import io.zoro.stock.domain.*;
 import org.springframework.stereotype.Repository;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -25,11 +18,8 @@ import static io.army.criteria.impl.SQLs.*;
 @Repository("stockCandleDao")
 public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
 
-    private final DataSource dataSource;
-
-    public StockCandleDaoImpl(SyncSessionContext sessionContext, DataSource dataSource) {
+    public StockCandleDaoImpl(SyncSessionContext sessionContext) {
         super(sessionContext);
-        this.dataSource = dataSource;
     }
 
     @Override
@@ -40,7 +30,7 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .where(StockCandle_.stockId.equal(SQLs::literal, stockId))
                 .and(StockCandle_.adjustType.equal(SQLs::literal, AdjustType.QFQ))
                 .orderBy(StockCandle_.tradeDate.desc())
-                .limit(1)
+                .limit(CONST_1)
                 .asQuery();
         return session().queryOne(stmt, LocalDate.class);
     }
@@ -51,9 +41,8 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .select(StockCandle_.close)
                 .from(StockCandle_.T, AS, "t")
                 .where(StockCandle_.stockId.equal(SQLs::literal, stockId))
-                .and(StockCandle_.adjustType.equal(SQLs::literal, AdjustType.QFQ))
                 .orderBy(StockCandle_.tradeDate.desc())
-                .limit(1)
+                .limit(CONST_1)
                 .asQuery();
         return session().queryOne(stmt, BigDecimal.class);
     }
@@ -70,34 +59,31 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
         final Select stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
-                .where(SQLs.exists(SQLs.subQuery()
+                .where(SQLs::exists, SQLs.subQuery()
                         .select(StockCandle_.stockId)
                         .from(StockCandle_.T, AS, "k")
                         .where(StockCandle_.stockId.equal(Stock_.id))
                         .and(StockCandle_.chgPct.isNull().or(StockCandle_.prevClose.isNull()))
                         .and(SQLs.notExists(newerCandleOf("k")))
                         .and(SQLs.exists(earlierCandleOf("k")))
-                        .asQuery()))
+                        .asQuery()
+                )
                 .orderBy(Stock_.id)
                 .asQuery();
         return session().queryObjectList(stmt, Stock::new);
     }
 
-    /// Candle columns are `updatable = false`, so Army cannot UPDATE them — write through JDBC directly.
+    /// Rescale every candle whose stock still carries a ratio-scale turnover rate.
     @Override
     public long rescaleCandleTurnoverRatio() {
-        final long rows;
-        try (Connection conn = this.dataSource.getConnection();
-             Statement stmt = conn.createStatement()) {
-            rows = stmt.executeUpdate(
-                    "update stock_candle set turnover_rate = turnover_rate * 100 "
-                            + "where turnover_rate is not null and stock_id in ("
-                            + "select stock_id from stock_candle where turnover_rate is not null "
-                            + "group by stock_id having max(turnover_rate) < 2)");
-        } catch (SQLException e) {
-            throw new IllegalStateException("rescale candle turnover ratio failed", e);
-        }
-        return rows;
+        final Update stmt;
+        stmt = Postgres.singleUpdate()
+                .update(StockCandle_.T, AS, "t")
+                .set(StockCandle_.turnoverRate, StockCandle_.turnoverRate.times(100))
+                .where(StockCandle_.stockId.in(ratioScaleStockIdSubQuery()))
+                .and(StockCandle_.turnoverRate.isNotNull())
+                .asUpdate();
+        return session().update(stmt);
     }
 
     @Override
@@ -135,7 +121,7 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .select(count(SQLs.DISTINCT, StockCandle_.stockId).as("cnt"))
                 .from(StockCandle_.T, AS, "t")
                 .asQuery();
-        return session().queryOne(stmt, Long.class);
+        return session().queryOneNonNull(stmt, Long.class);
     }
 
     @Override
@@ -158,9 +144,22 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
         final Delete stmt;
         stmt = Postgres.singleDelete()
                 .deleteFrom(StockCandle_.T, AS, "t")
-                .where(StockCandle_.stockId.in(SQLs::rowParam, stockIds))
+                .where(StockCandle_.stockId.in(SQLs::rowLiteral, stockIds))
                 .asDelete();
         session().update(stmt);
+    }
+
+    /// Stocks whose turnover rate is still stored as a ratio, i.e. every value is below 2%.
+    private static SubQuery ratioScaleStockIdSubQuery() {
+        final SubQuery stmt;
+        stmt = SQLs.subQuery()
+                .select(StockCandle_.stockId)
+                .from(StockCandle_.T, AS, "r")
+                .where(StockCandle_.turnoverRate.isNotNull())
+                .groupBy(StockCandle_.stockId)
+                .having(max(StockCandle_.turnoverRate).less(2))
+                .asQuery();
+        return stmt;
     }
 
     /// Correlated `stock_id` subquery used by coverage checks.
