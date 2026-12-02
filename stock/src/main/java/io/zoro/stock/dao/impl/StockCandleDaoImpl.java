@@ -1,6 +1,9 @@
 package io.zoro.stock.dao.impl;
 
-import io.army.criteria.*;
+import io.army.criteria.Delete;
+import io.army.criteria.Select;
+import io.army.criteria.SubQuery;
+import io.army.criteria.Update;
 import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
@@ -164,11 +167,6 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .where(StockCandle_.stockId.in(SQLs::rowLiteral, stockIds))
                 .asDelete();
         session().update(stmt);
-    }
-
-    @Override
-    protected LiteralMode batchSaveLiteralMode() {
-        return LiteralMode.PREFERENCE;
     }
 
 

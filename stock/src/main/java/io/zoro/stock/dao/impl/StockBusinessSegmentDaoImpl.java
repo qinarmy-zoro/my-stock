@@ -1,7 +1,6 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Delete;
-import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.SubQuery;
 import io.army.criteria.impl.Postgres;
@@ -67,10 +66,6 @@ public class StockBusinessSegmentDaoImpl extends ArmyBaseDao implements StockBus
         session().update(stmt);
     }
 
-    @Override
-    protected LiteralMode batchSaveLiteralMode() {
-        return LiteralMode.PREFERENCE;
-    }
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
