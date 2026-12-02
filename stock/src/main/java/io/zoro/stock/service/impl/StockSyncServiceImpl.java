@@ -478,7 +478,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             company.companyIntro = AkToolsClient.str(row, "机构简介", "公司简介");
             company.source = "CNINFO";
 
-            final Long industryId = industryName == null ? null : ensureIndustry(industryName, industryIds);
+            final Long industryId;
+            if (industryName == null) {
+                industryId = null;
+            } else {
+                industryId = ensureIndustry(industryName, industryIds);
+            }
             if (industryId != null) {
                 industryCount.incrementAndGet();
             }
@@ -556,15 +561,19 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final long checkpointId = beginTask(SyncTaskType.CANDLE);
         final LocalDate today = LocalDate.now();
         final PhaseResult result = forEachStock(stocks, stock -> {
-            final LocalDate max = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+            final LocalDate max = this.transactionTemplate.execute(true,
                     _ -> this.candleDao.maxCandleDate(stock.id));
             LocalDate start = max == null ? this.properties.sync.candleStartDate : max.plusDays(1);
             if (start.isAfter(today)) {
                 return;
             }
-            final BigDecimal lastClose = max == null ? null
-                    : this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
-                    _ -> this.candleDao.lastCandleClose(stock.id));
+            final BigDecimal lastClose;
+            if (max == null) {
+                lastClose = null;
+            } else {
+                lastClose = this.transactionTemplate.execute(true,
+                        _ -> this.candleDao.lastCandleClose(stock.id));
+            }
             final List<Map<String, Object>> rows = this.akToolsClient.dailyCandle(stock.code, start, today);
             if (rows.isEmpty()) {
                 return;
@@ -1021,7 +1030,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     private void markFailed(StockAnnouncement announcement, String reason) {
-        final String message = reason == null ? "unknown" : (reason.length() > 900 ? reason.substring(0, 900) : reason);
+        final String message;
+        if (reason == null) {
+            message = "unknown";
+        } else if (reason.length() > 900) {
+            message = reason.substring(0, 900);
+        } else {
+            message = reason;
+        }
         final int retry = announcement.retryCount + 1;
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
             this.announcementDao.updateAnnouncementField(announcement.id, "downloadStatus", AnnouncementStatus.FAILED);
@@ -1143,7 +1159,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private void finishTask(long checkpointId, PhaseResult result, SyncSummary summary) {
         final SyncStatus status = result.failed == 0 ? SyncStatus.DONE : SyncStatus.FAILED;
         // checkpoint.errorMsg is varchar(1000); a failed full-market phase can list thousands of codes.
-        final String error = compact(result.failedCodes.isEmpty() ? "" : String.join(",", result.failedCodes), 1000);
+        final String joined;
+        if (result.failedCodes.isEmpty()) {
+            joined = "";
+        } else {
+            joined = String.join(",", result.failedCodes);
+        }
+        final String error = compact(joined, 1000);
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
             this.checkpointDao.updateCheckpointField(checkpointId, "status", status);
             this.checkpointDao.updateCheckpointField(checkpointId, "totalCount", result.total);

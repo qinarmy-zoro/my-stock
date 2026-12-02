@@ -232,7 +232,13 @@ public class AkToolsClient {
         if (text == null) {
             return "";
         }
-        return text.length() <= 500 ? text : text.substring(0, 500) + "...";
+        final String result;
+        if (text.length() <= 500) {
+            result = text;
+        } else {
+            result = text.substring(0, 500) + "...";
+        }
+        return result;
     }
 
     /*################################## tolerant readers ##################################*/
@@ -278,7 +284,12 @@ public class AkToolsClient {
         if (text == null) {
             return null;
         }
-        final String normalized = text.length() >= 10 ? text.substring(0, 10) : text;
+        final String normalized;
+        if (text.length() >= 10) {
+            normalized = text.substring(0, 10);
+        } else {
+            normalized = text;
+        }
         try {
             if (normalized.length() == 8 && normalized.chars().allMatch(Character::isDigit)) {
                 return LocalDate.parse(normalized, DateTimeFormatter.BASIC_ISO_DATE);
@@ -308,8 +319,13 @@ public class AkToolsClient {
             }
         }
         try {
-            return LocalDate.parse(normalized.length() >= 10 ? normalized.substring(0, 10) : normalized,
-                    DATE_FMT).atStartOfDay();
+            final String dayPart;
+            if (normalized.length() >= 10) {
+                dayPart = normalized.substring(0, 10);
+            } else {
+                dayPart = normalized;
+            }
+            return LocalDate.parse(dayPart, DATE_FMT).atStartOfDay();
         } catch (RuntimeException e) {
             LOG.debug("cannot parse date-time '{}'", text);
             return null;

@@ -101,7 +101,7 @@ public class StockCompanyDaoImpl extends ArmyBaseDao implements StockCompanyDao 
     private static SubQuery stockIdSubQuery() {
         return SQLs.subQuery()
                 .select(StockCompany_.stockId)
-                .from(StockCompany_.T, AS, "t")
+                .from(StockCompany_.T, AS, "x")
                 .where(StockCompany_.stockId.equal(Stock_.id))
                 .asQuery();
     }
