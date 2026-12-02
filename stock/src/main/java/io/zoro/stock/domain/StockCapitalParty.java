@@ -1,10 +1,6 @@
 package io.zoro.stock.domain;
 
-import io.army.annotation.Column;
-import io.army.annotation.Generator;
-import io.army.annotation.Index;
-import io.army.annotation.Param;
-import io.army.annotation.Table;
+import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
 import io.army.pojo.FieldAccessPojo;
 
@@ -19,15 +15,15 @@ import io.army.pojo.FieldAccessPojo;
 ///
 /// @see PartyType
 /// @see StockCapitalHolding
-@Table(name = "stock_capital_party", catalog = "postgres", schema = "stock_db",
+@Table(name = "stock_capital_party",
         indexes = {
-                @Index(name = "${DEFAULT}", unique = true, fieldList = "name"),
-                @Index(name = "${DEFAULT}", fieldList = "stockId")
+                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = "name"),
+                @Index(name = "${DEFAULT_VALUE}", fieldList = "stockId")
         },
         comment = "资本方")
 public class StockCapitalParty extends BaseDomain<StockCapitalParty> implements FieldAccessPojo {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1767236600000"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200971470"))
     @Column
     public long id;
 

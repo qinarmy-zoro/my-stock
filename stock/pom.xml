@@ -12,68 +12,22 @@
 
     <artifactId>stock</artifactId>
 
-    <properties>
-        <spring.boot.version>4.2.0</spring.boot.version>
-        <army.version>0.6.8-SNAPSHOT</army.version>
-        <postgresql.version>42.7.14</postgresql.version>
-        <jackson.version>2.21.3</jackson.version>
-        <minio.version>8.5.17</minio.version>
-    </properties>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>${spring.boot.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <dependencies>
 
         <dependency>
             <groupId>io.qinarmy</groupId>
-            <artifactId>army-annotation</artifactId>
-            <version>${army.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>io.qinarmy</groupId>
-            <artifactId>army-struct</artifactId>
-            <version>${army.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>io.qinarmy</groupId>
-            <artifactId>army-core</artifactId>
-            <version>${army.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>io.qinarmy</groupId>
             <artifactId>army-jdbc</artifactId>
-            <version>${army.version}</version>
         </dependency>
 
         <dependency>
             <groupId>io.qinarmy</groupId>
             <artifactId>army-postgre</artifactId>
-            <version>${army.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>io.qinarmy</groupId>
-            <artifactId>army-sync</artifactId>
-            <version>${army.version}</version>
         </dependency>
 
         <dependency>
             <groupId>io.qinarmy</groupId>
             <artifactId>army-spring</artifactId>
-            <version>${army.version}</version>
         </dependency>
 
         <dependency>
@@ -87,21 +41,18 @@
         </dependency>
 
         <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>${postgresql.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-log4j2</artifactId>
         </dependency>
 
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
         </dependency>
 
         <dependency>
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
-            <version>${minio.version}</version>
         </dependency>
 
     </dependencies>

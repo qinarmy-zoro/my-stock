@@ -1,6 +1,6 @@
 package io.zoro.stock.support;
 
-/// Shared constants for stock code parsing and market prefix resolution.
+/// Shared constants and helpers for stock code parsing and market prefix resolution.
 ///
 /// ### Exchange rules
 /// | Prefix                 | Exchange |
@@ -8,7 +8,11 @@ package io.zoro.stock.support;
 /// | `60`, `68`, `90`       | `SHSE`   |
 /// | `00`, `30`, `20`       | `SZSE`   |
 /// | `43`, `83`, `87`, `92` | `BJSE`   |
-public final class SyncConstants {
+///
+/// <p>Every mapping is exact: an unknown prefix, exchange or board code raises
+/// {@link IllegalArgumentException} instead of falling back to a guessed value, so a
+/// mis-mapping can never be silently persisted.</p>
+public abstract class SyncConstants {
 
     public static final String SHSE = "SHSE";
 
@@ -16,76 +20,124 @@ public final class SyncConstants {
 
     public static final String BJSE = "BJSE";
 
+    private static final String MARKET_SH = "SH";
+
+    private static final String MARKET_SZ = "SZ";
+
+    private static final String MARKET_BJ = "BJ";
+
+    private static final String BOARD_ZB = "ZB";
+
+    private static final String BOARD_KCB = "KCB";
+
+    private static final String BOARD_CYB = "CYB";
+
+    private static final String BOARD_BJ = "BJ";
+
+    private static final String BOARD_NAME_ZB = "主板";
+
+    private static final String BOARD_NAME_KCB = "科创板";
+
+    private static final String BOARD_NAME_CYB = "创业板";
+
+    private static final String BOARD_NAME_BJ = "北交所";
+
     private SyncConstants() {
         throw new UnsupportedOperationException();
     }
 
     /// Resolve the exchange from a 6-digit A-share code.
-    public static String exchangeOf(String code) {
+    public static String exchangeOf(final String code) {
         if (code == null || code.length() < 2) {
-            return SHSE;
+            throw new IllegalArgumentException("stock code is invalid: " + code);
         }
-        final String prefix = code.substring(0, 2);
+        final String prefix;
+        prefix = code.substring(0, 2);
+        final String exchange;
         switch (prefix) {
-            case "60":
-            case "68":
-            case "90":
-                return SHSE;
-            case "00":
-            case "30":
-            case "20":
-                return SZSE;
-            case "43":
-            case "83":
-            case "87":
-            case "92":
-                return BJSE;
+            case "60", "68", "90":
+                exchange = SHSE;
+                break;
+            case "00", "30", "20":
+                exchange = SZSE;
+                break;
+            case "43", "83", "87", "92":
+                exchange = BJSE;
+                break;
             default:
-                return SHSE;
+                throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
         }
+        return exchange;
     }
 
     /// Resolve the akshare market prefix (`SH` / `SZ` / `BJ`) used by some APIs.
-    public static String marketPrefix(String code) {
-        switch (exchangeOf(code)) {
+    public static String marketPrefix(final String code) {
+        final String exchange;
+        exchange = exchangeOf(code);
+        final String marketPrefix;
+        switch (exchange) {
+            case SHSE:
+                marketPrefix = MARKET_SH;
+                break;
             case SZSE:
-                return "SZ";
+                marketPrefix = MARKET_SZ;
+                break;
             case BJSE:
-                return "BJ";
+                marketPrefix = MARKET_BJ;
+                break;
             default:
-                return "SH";
+                throw new IllegalArgumentException("unknown exchange: " + exchange);
         }
+        return marketPrefix;
     }
 
     /// Resolve the board code for a stock code (主板 / 科创板 / 创业板 / 北交所).
-    public static String boardCodeOf(String code) {
-        final String exchange = exchangeOf(code);
+    public static String boardCodeOf(final String code) {
+        final String exchange;
+        exchange = exchangeOf(code);
+        final String boardCode;
         if (BJSE.equals(exchange)) {
-            return "BJ";
+            boardCode = BOARD_BJ;
+        } else {
+            final String prefix;
+            prefix = code.substring(0, 2);
+            switch (prefix) {
+                case "60", "90", "00", "20":
+                    boardCode = BOARD_ZB;
+                    break;
+                case "68":
+                    boardCode = BOARD_KCB;
+                    break;
+                case "30":
+                    boardCode = BOARD_CYB;
+                    break;
+                default:
+                    throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
+            }
         }
-        final String prefix = code.length() >= 2 ? code.substring(0, 2) : "";
-        switch (prefix) {
-            case "68":
-                return "KCB";
-            case "30":
-                return "CYB";
-            default:
-                return "ZB";
-        }
+        return boardCode;
     }
 
     /// Resolve the board display name for a board code.
-    public static String boardNameOf(String boardCode) {
+    public static String boardNameOf(final String boardCode) {
+        final String boardName;
         switch (boardCode) {
-            case "KCB":
-                return "科创板";
-            case "CYB":
-                return "创业板";
-            case "BJ":
-                return "北交所";
+            case BOARD_ZB:
+                boardName = BOARD_NAME_ZB;
+                break;
+            case BOARD_KCB:
+                boardName = BOARD_NAME_KCB;
+                break;
+            case BOARD_CYB:
+                boardName = BOARD_NAME_CYB;
+                break;
+            case BOARD_BJ:
+                boardName = BOARD_NAME_BJ;
+                break;
             default:
-                return "主板";
+                throw new IllegalArgumentException("unknown board code: " + boardCode);
         }
+        return boardName;
     }
 
 }

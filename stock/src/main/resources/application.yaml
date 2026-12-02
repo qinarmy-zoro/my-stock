@@ -15,14 +15,15 @@ spring:
       connection-timeout: 30000
 
 army:
-  database: PostgreSQL
-  dialect: POSTGRE18
-  ddl.mode: UPDATE
-  sql.log.mode: OFF
-  stock-sync:
+  ddl:
+    mode: UPDATE
+  sql:
+  log-mode: OFF
+  stock:
     database: PostgreSQL
     dialect: POSTGRE18
-    ddl.mode: UPDATE
+    ddl:
+      mode: UPDATE
 
 stock:
   aktools:

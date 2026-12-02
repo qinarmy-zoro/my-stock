@@ -17,6 +17,101 @@
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <spring.boot.version>4.2.0</spring.boot.version>
+        <army.version>0.6.8-SNAPSHOT</army.version>
+        <postgresql.version>42.7.14</postgresql.version>
+        <jackson.version>2.21.3</jackson.version>
+        <minio.version>8.5.17</minio.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+
+
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring.boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter</artifactId>
+                <version>${spring.boot.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-starter-logging</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-annotation</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-struct</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-core</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-jdbc</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-postgre</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-sync</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.qinarmy</groupId>
+                <artifactId>army-spring</artifactId>
+                <version>${army.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>${postgresql.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.minio</groupId>
+                <artifactId>minio</artifactId>
+                <version>${minio.version}</version>
+            </dependency>
+
+
+        </dependencies>
+    </dependencyManagement>
 
 </project>

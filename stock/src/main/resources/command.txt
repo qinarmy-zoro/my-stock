@@ -1,0 +1,3 @@
+
+
+cd ~ && env -u AKTOOLS_TOKEN ~/.local/share/aktools-venv/bin/python -m uvicorn aktools.main:app --host 127.0.0.1 --port 18080

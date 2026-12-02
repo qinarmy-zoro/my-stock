@@ -1,10 +1,6 @@
 package io.zoro.stock.domain;
 
-import io.army.annotation.Column;
-import io.army.annotation.Generator;
-import io.army.annotation.Index;
-import io.army.annotation.Param;
-import io.army.annotation.Table;
+import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
 import io.army.pojo.FieldAccessPojo;
 
@@ -14,22 +10,21 @@ import java.time.LocalDate;
 /// Domain entity representing **daily K-line candles**.
 ///
 /// <p>Maps to `stock_db.stock_candle` with a unique composite index on
-/// `(stock_id, adjust_type, trade_date)`.</p>
+/// `(stock_id, trade_date)`; one stock has exactly one daily candle per trading day.</p>
 ///
 /// <p>All price columns use `NUMERIC(12,3)` to keep the same precision as the upstream
 /// AKShare payload, and volume/amount keep `NUMERIC(20,2)` to avoid cent-level truncation.</p>
 ///
 /// @see AdjustType
 /// @see Stock
-@Table(name = "stock_candle", catalog = "postgres", schema = "stock_db",
+@Table(name = "stock_candle",
         indexes = {
-                @Index(name = "${DEFAULT}", unique = true, fieldList = {"stockId", "adjustType", "tradeDate"}),
-                @Index(name = "${DEFAULT}", fieldList = "tradeDate")
+                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"stockId", "tradeDate"})
         },
         comment = "股票日线")
 public class StockCandle extends BaseDomain<StockCandle> implements FieldAccessPojo {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1767226600000"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200964441"))
     @Column
     public long id;
 

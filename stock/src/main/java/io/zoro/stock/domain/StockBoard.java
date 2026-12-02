@@ -1,10 +1,6 @@
 package io.zoro.stock.domain;
 
-import io.army.annotation.Column;
-import io.army.annotation.Generator;
-import io.army.annotation.Index;
-import io.army.annotation.Param;
-import io.army.annotation.Table;
+import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
 import io.army.pojo.FieldAccessPojo;
 
@@ -17,15 +13,14 @@ import io.army.pojo.FieldAccessPojo;
 /// board-level statistics can be done by `board_id`.</p>
 ///
 /// @see Stock
-@Table(name = "stock_board", catalog = "postgres", schema = "stock_db",
+@Table(name = "stock_board",
         indexes = {
-                @Index(name = "${DEFAULT}", unique = true, fieldList = {"exchange", "code"}),
-                @Index(name = "${DEFAULT}", fieldList = "name")
+                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"exchange", "code"})
         },
         comment = "板块")
 public class StockBoard extends BaseDomain<StockBoard> implements FieldAccessPojo {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1767233600000"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200967454"))
     @Column
     public long id;
 

@@ -10,9 +10,9 @@ import java.time.Duration;
 /// ```yaml
 /// stock:
 ///   aktools:
-///     base-url: http://127.0.0.1:8080/api/public
+///     base-url: http://127.0.0.1:18080/api/public
 ///     connect-timeout: 10s
-///     read-timeout: 60s
+///     read-timeout: 120s
 ///     concurrency: 4
 ///     request-interval-ms: 200
 /// ```
@@ -23,7 +23,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "stock.aktools")
 public class AkToolsProperties {
 
-    public String baseUrl = "http://127.0.0.1:8080/api/public";
+    public String baseUrl = "http://127.0.0.1:18080/api/public";
 
     public Duration connectTimeout = Duration.ofSeconds(10);
 

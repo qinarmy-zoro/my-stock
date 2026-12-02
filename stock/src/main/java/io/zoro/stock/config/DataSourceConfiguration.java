@@ -43,12 +43,12 @@ public class DataSourceConfiguration {
     public ArmySyncSessionFactoryBean stockSyncSessionFactory(DataSource dataSource) {
         final ArmySyncSessionFactoryBean factoryBean = ArmySyncSessionFactoryBean.create();
         factoryBean
-                .setFactoryName("stock-sync")
+                .setFactoryName("stock")
                 .setDataSource(dataSource)
                 .setPackagesToScan(List.of("io.zoro.stock.domain"))
                 .setFieldGeneratorFactory(stockFieldGeneratorFactory())
-                .setSchema("postgres", "stock_db")
-                .setFactoryAdviceCollection(List.of(new StockSessionFactoryAdvisor()));
+        // .setFactoryAdviceCollection(List.of(new StockSessionFactoryAdvisor()))
+        ;
         return factoryBean;
     }
 

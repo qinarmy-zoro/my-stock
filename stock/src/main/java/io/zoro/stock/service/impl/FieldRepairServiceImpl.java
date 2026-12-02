@@ -52,9 +52,11 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
                     + "order by s.id";
 
     /// Stocks that already carry (potentially mis-mapped) business data — re-pull after the fix.
+    /// Only checking `stock_business` would miss stocks that stored segments without an intro row.
     private static final String BUSINESS_STOCKS_SQL =
-            "select distinct s.id, s.exchange, s.code, s.name from stock s "
-                    + "join stock_business b on b.stock_id = s.id "
+            "select s.id, s.exchange, s.code, s.name from stock s "
+                    + "where exists (select 1 from stock_business b where b.stock_id = s.id) "
+                    + "or exists (select 1 from stock_business_segment g where g.stock_id = s.id) "
                     + "order by s.id";
 
     private final StockSyncDao dao;
@@ -119,11 +121,20 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
     }
 
     /// Rescale historically stored turnover ratios to percentages in one bulk statement.
+    ///
+    /// <p>Tencent `stock_zh_a_hist_tx` reports `turnover` as a fraction (0.011 = 1.1 %), but an
+    /// older code generation stored it verbatim, so the table mixes fraction series and percent
+    /// series. The two are separable per stock: every A-share exceeds 2 % turnover on some day of
+    /// its history, so a stock whose whole stored series never reaches 2 is a fraction series.
+    /// Series already stored as percentages are left untouched, so this never double-scales.</p>
     private long bulkFixTurnoverRatio() {
         try (Connection conn = this.dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
             return stmt.executeUpdate(
-                    "update stock_candle set turnover_rate = turnover_rate * 100 where turnover_rate is not null");
+                    "update stock_candle set turnover_rate = turnover_rate * 100 "
+                            + "where turnover_rate is not null and stock_id in ("
+                            + "select stock_id from stock_candle where turnover_rate is not null "
+                            + "group by stock_id having max(turnover_rate) < 2)");
         } catch (SQLException e) {
             throw new IllegalStateException("[step3] turnover ratio repair failed", e);
         }

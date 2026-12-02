@@ -1,10 +1,6 @@
 package io.zoro.stock.domain;
 
-import io.army.annotation.Column;
-import io.army.annotation.Generator;
-import io.army.annotation.Index;
-import io.army.annotation.Param;
-import io.army.annotation.Table;
+import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
 import io.army.pojo.FieldAccessPojo;
 
@@ -25,17 +21,15 @@ import java.time.LocalDateTime;
 /// payload provides it; when only a date is available it is normalized to `00:00`.
 ///
 /// @see AnnouncementStatus
-@Table(name = "stock_announcement", catalog = "postgres", schema = "stock_db",
+@Table(name = "stock_announcement",
         indexes = {
-                @Index(name = "${DEFAULT}", unique = true, fieldList = "announcementKey"),
-                @Index(name = "${DEFAULT}", unique = true, fieldList = "objectKey"),
-                @Index(name = "${DEFAULT}", fieldList = {"stockId", "publishTime"}),
-                @Index(name = "${DEFAULT}", fieldList = "publishTime")
+                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = "announcementKey"),
+                @Index(name = "${DEFAULT_VALUE}", fieldList = {"stockId"}),
         },
         comment = "公告 PDF 元数据")
 public class StockAnnouncement extends BaseDomain<StockAnnouncement> implements FieldAccessPojo {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1767231600000"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200970468"))
     @Column
     public long id;
 
