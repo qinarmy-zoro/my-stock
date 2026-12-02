@@ -16,20 +16,20 @@ public class StockBoardDaoTests extends AbstractDaoTests {
     public void saveBoard(@Autowired StockBoardDao dao) {
         final StockBoard board;
         board = newBoard(uniqueCode());
-        dao.saveBoard(board);
-        assertTrue(board.id > 0L, "saveBoard must generate a Snowflake id");
+        dao.save(board);
+        assertTrue(board.id > 0L, "save must generate a Snowflake id");
     }
 
     @Test
     public void queryAllBoards(@Autowired StockBoardDao dao) {
         final StockBoard board;
         board = newBoard(uniqueCode());
-        dao.saveBoard(board);
+        dao.save(board);
         final List<StockBoard> boards;
-        boards = dao.queryAllBoards();
+        boards = dao.findAll(StockBoard.class);
         final boolean found;
         found = boards.stream().anyMatch(item -> item.id == board.id);
-        assertTrue(found, "queryAllBoards must contain the inserted board");
+        assertTrue(found, "findAll must contain the inserted board");
     }
 
     private static StockBoard newBoard(String code) {

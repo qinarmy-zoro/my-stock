@@ -124,7 +124,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
                 checkpoint.startedTime = LocalDateTime.now();
                 checkpoint.finishedTime = LocalDateTime.now();
                 checkpoint.doneCount = doneCount;
-                this.checkpointDao.saveCheckpoint(checkpoint);
+                this.checkpointDao.save(checkpoint);
             } else {
                 this.checkpointDao.updateCheckpointField(existing.id, "status", SyncStatus.DONE);
                 this.checkpointDao.updateCheckpointField(existing.id, "doneCount", doneCount);

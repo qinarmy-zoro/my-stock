@@ -2,7 +2,6 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.HoldingType;
 import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockCapitalHolding;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -12,8 +11,6 @@ import java.util.Set;
 public interface StockCapitalHoldingDao extends BaseDao {
 
     Set<String> queryHoldingKeys(long stockId);
-
-    void saveHoldings(List<StockCapitalHolding> holdings);
 
     /// Build the unique key aligned with `uk_stock_capital_holding`.
     static String holdingKey(long capitalPartyId, HoldingType holdingType, LocalDate reportDate) {

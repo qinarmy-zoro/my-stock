@@ -21,7 +21,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                                                @Autowired StockCandleDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final LocalDate first;
         first = LocalDate.of(2020, 1, 2);
         final LocalDate second;
@@ -45,7 +45,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                          @Autowired StockCandleDao dao) {
         final Stock gapped;
         gapped = newStock(uniqueCode());
-        stockDao.saveStock(gapped);
+        stockDao.save(gapped);
         final LocalDate first;
         first = LocalDate.of(2020, 1, 2);
         final LocalDate second;
@@ -55,7 +55,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                 newCandle(gapped.id, second, BigDecimal.valueOf(10.500), null)));
         final Stock complete;
         complete = newStock(uniqueCode());
-        stockDao.saveStock(complete);
+        stockDao.save(complete);
         final StockCandle completeLatest;
         completeLatest = newCandle(complete.id, second, BigDecimal.valueOf(10.500), BigDecimal.valueOf(10.000));
         completeLatest.chgPct = BigDecimal.valueOf(5.0000);
@@ -77,7 +77,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                               @Autowired StockCandleDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final LocalDate tradeDate;
         tradeDate = LocalDate.of(2020, 1, 2);
         dao.batchSave(List.of(newCandle(stock.id, tradeDate, BigDecimal.valueOf(10.000), null)));
@@ -96,10 +96,10 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                    @Autowired StockCandleDao dao) {
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         dao.batchSave(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         final List<Stock> stocks;
@@ -117,7 +117,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                    @Autowired StockCandleDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         dao.batchSave(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         assertTrue(dao.countCoveredStocks() >= 1L, "covered stock count must include the fixture");
@@ -128,12 +128,12 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                              @Autowired StockCandleDao dao) {
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         dao.batchSave(List.of(newCandle(covered.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<String> codes;
         codes = dao.querySampleMissingStockCodes(5);
         assertFalse(codes.isEmpty(), "at least one stock is missing candles");
@@ -146,7 +146,7 @@ public class StockCandleDaoTests extends AbstractDaoTests {
                                @Autowired StockCandleDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         dao.batchSave(List.of(newCandle(stock.id, LocalDate.of(2020, 1, 2),
                 BigDecimal.valueOf(10.000), null)));
         dao.deleteByStocks(List.of(stock.id));

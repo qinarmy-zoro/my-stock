@@ -21,7 +21,7 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
                                                 @Autowired StockBusinessSegmentDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
         final StockBusinessSegment product;
@@ -43,13 +43,13 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
                                         @Autowired StockBusinessSegmentDao dao) {
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
         dao.batchSave(List.of(newSegment(covered.id, reportDate, SegmentType.PRODUCT, "白酒")));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<Stock> stocks;
         stocks = dao.queryStocksWithSegments();
         final boolean containsCovered;
@@ -65,7 +65,7 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
                                @Autowired StockBusinessSegmentDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
         dao.batchSave(List.of(newSegment(stock.id, reportDate, SegmentType.PRODUCT, "白酒")));

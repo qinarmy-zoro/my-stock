@@ -47,11 +47,6 @@ public class StockAnnouncementDaoImpl extends ArmyBaseDao implements StockAnnoun
     }
 
     @Override
-    public void saveAnnouncement(StockAnnouncement announcement) {
-        session().save(announcement);
-    }
-
-    @Override
     public List<StockAnnouncement> queryAnnouncementsByStatus(AnnouncementStatus status, int limit) {
         final Select stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockAnnouncement_.T)

@@ -37,11 +37,6 @@ public class StockCompanyDaoImpl extends ArmyBaseDao implements StockCompanyDao 
     }
 
     @Override
-    public void saveCompany(StockCompany company) {
-        session().save(company);
-    }
-
-    @Override
     public List<Stock> queryStocksWithCompanyNullFields() {
         final Select stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)

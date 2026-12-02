@@ -10,8 +10,6 @@ public interface StockCompanyDao extends BaseDao {
 
     StockCompany findCompany(long stockId);
 
-    void saveCompany(StockCompany company);
-
     /// Stocks whose company profile is missing a key field.
     List<Stock> queryStocksWithCompanyNullFields();
 

@@ -8,8 +8,6 @@ import io.zoro.stock.domain.StockCapitalParty;
 import io.zoro.stock.domain.StockCapitalParty_;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
-
 import static io.army.criteria.impl.SQLs.AS;
 
 /// Army-backed implementation of {@link StockCapitalPartyDao}.
@@ -28,20 +26,6 @@ public class StockCapitalPartyDaoImpl extends ArmyBaseDao implements StockCapita
                 .where(StockCapitalParty_.name.equal(SQLs::literal, name))
                 .asQuery();
         return session().queryOne(stmt, StockCapitalParty.class);
-    }
-
-    @Override
-    public List<StockCapitalParty> queryAllCapitalParties() {
-        final Select stmt = SQLs.query()
-                .select("t", SQLs.PERIOD, StockCapitalParty_.T)
-                .from(StockCapitalParty_.T, AS, "t")
-                .asQuery();
-        return session().queryObjectList(stmt, StockCapitalParty::new);
-    }
-
-    @Override
-    public void saveCapitalParty(StockCapitalParty party) {
-        session().save(party);
     }
 
 }

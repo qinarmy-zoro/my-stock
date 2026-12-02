@@ -15,20 +15,20 @@ public class StockIndustryDaoTests extends AbstractDaoTests {
     public void saveIndustry(@Autowired StockIndustryDao dao) {
         final StockIndustry industry;
         industry = newIndustry(uniqueCode());
-        dao.saveIndustry(industry);
-        assertTrue(industry.id > 0L, "saveIndustry must generate a Snowflake id");
+        dao.save(industry);
+        assertTrue(industry.id > 0L, "save must generate a Snowflake id");
     }
 
     @Test
     public void queryAllIndustries(@Autowired StockIndustryDao dao) {
         final StockIndustry industry;
         industry = newIndustry(uniqueCode());
-        dao.saveIndustry(industry);
+        dao.save(industry);
         final List<StockIndustry> industries;
-        industries = dao.queryAllIndustries();
+        industries = dao.findAll(StockIndustry.class);
         final boolean found;
         found = industries.stream().anyMatch(item -> item.id == industry.id);
-        assertTrue(found, "queryAllIndustries must contain the inserted industry");
+        assertTrue(found, "findAll must contain the inserted industry");
     }
 
     private static StockIndustry newIndustry(String code) {

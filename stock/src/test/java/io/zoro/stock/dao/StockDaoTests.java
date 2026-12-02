@@ -16,8 +16,8 @@ public class StockDaoTests extends AbstractDaoTests {
     public void saveStock(@Autowired StockDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        dao.saveStock(stock);
-        assertTrue(stock.id > 0L, "saveStock must generate a Snowflake id");
+        dao.save(stock);
+        assertTrue(stock.id > 0L, "save must generate a Snowflake id");
         final Stock saved;
         saved = dao.findStock(stock.exchange, stock.code);
         assertNotNull(saved, "saved stock must be readable");
@@ -30,7 +30,7 @@ public class StockDaoTests extends AbstractDaoTests {
         final Stock stock;
         stock = newStock(uniqueCode());
         stock.issuePrice = BigDecimal.valueOf(11.5);
-        dao.saveStock(stock);
+        dao.save(stock);
         final Stock found;
         found = dao.findStock(stock.exchange, stock.code);
         assertNotNull(found, "findStock must return the inserted stock");
@@ -44,23 +44,23 @@ public class StockDaoTests extends AbstractDaoTests {
     public void queryAllStocks(@Autowired StockDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        dao.saveStock(stock);
+        dao.save(stock);
         final List<Stock> stocks;
-        stocks = dao.queryAllStocks();
+        stocks = dao.findAllWithIdSort(Stock.class, true);
         final boolean found;
         found = stocks.stream().anyMatch(item -> item.id == stock.id);
-        assertTrue(found, "queryAllStocks must contain the inserted stock");
+        assertTrue(found, "findAllWithIdSort must contain the inserted stock");
     }
 
     @Test
     public void queryStocksMissingIssuePrice(@Autowired StockDao dao) {
         final Stock missing;
         missing = newStock(uniqueCode());
-        dao.saveStock(missing);
+        dao.save(missing);
         final Stock priced;
         priced = newStock(uniqueCode());
         priced.issuePrice = BigDecimal.TEN;
-        dao.saveStock(priced);
+        dao.save(priced);
         final List<Stock> stocks;
         stocks = dao.queryStocksMissingIssuePrice();
         final boolean containsMissing;

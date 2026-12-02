@@ -16,15 +16,15 @@ public class StockCapitalPartyDaoTests extends AbstractDaoTests {
     public void saveCapitalParty(@Autowired StockCapitalPartyDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        dao.saveCapitalParty(party);
-        assertTrue(party.id > 0L, "saveCapitalParty must generate a Snowflake id");
+        dao.save(party);
+        assertTrue(party.id > 0L, "save must generate a Snowflake id");
     }
 
     @Test
     public void findCapitalParty(@Autowired StockCapitalPartyDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        dao.saveCapitalParty(party);
+        dao.save(party);
         final StockCapitalParty found;
         found = dao.findCapitalParty(party.name);
         assertNotNull(found, "findCapitalParty must return the inserted party");
@@ -38,12 +38,12 @@ public class StockCapitalPartyDaoTests extends AbstractDaoTests {
     public void queryAllCapitalParties(@Autowired StockCapitalPartyDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        dao.saveCapitalParty(party);
+        dao.save(party);
         final List<StockCapitalParty> parties;
-        parties = dao.queryAllCapitalParties();
+        parties = dao.findAll(StockCapitalParty.class);
         final boolean found;
         found = parties.stream().anyMatch(item -> item.id == party.id);
-        assertTrue(found, "queryAllCapitalParties must contain the inserted party");
+        assertTrue(found, "findAll must contain the inserted party");
     }
 
     private static StockCapitalParty newParty() {

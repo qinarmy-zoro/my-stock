@@ -16,8 +16,6 @@ public interface StockAnnouncementDao extends BaseDao {
     /// Latest stored announcement publish time, used as the incremental lower bound.
     LocalDateTime maxAnnouncementTime(long stockId);
 
-    void saveAnnouncement(StockAnnouncement announcement);
-
     List<StockAnnouncement> queryAnnouncementsByStatus(AnnouncementStatus status, int limit);
 
     void updateAnnouncementField(long id, String fieldName, Object fieldValue);

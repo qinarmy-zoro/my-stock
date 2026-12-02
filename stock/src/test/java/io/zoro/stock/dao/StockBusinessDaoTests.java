@@ -17,7 +17,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                             @Autowired StockBusinessDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final StockBusiness business;
         business = newBusiness(stock.id);
         business.mainBusiness = "dao-test-main-business";
@@ -34,7 +34,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                     @Autowired StockBusinessDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final StockBusiness missing;
         missing = dao.findBusiness(stock.id);
         assertNull(missing, "findBusiness must return null when no business intro exists");
@@ -45,11 +45,11 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                             @Autowired StockBusinessDao dao) {
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<Stock> stocks;
         stocks = dao.queryStocksWithBusinessData();
         final boolean containsCovered;
@@ -65,11 +65,11 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                    @Autowired StockBusinessDao dao) {
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<Stock> stocks;
         stocks = dao.queryStocksMissing();
         final boolean containsMissing;
@@ -85,7 +85,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                    @Autowired StockBusinessDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         dao.save(newBusiness(stock.id));
         assertTrue(dao.countCoveredStocks() >= 1L, "covered stock count must include the fixture");
     }
@@ -95,11 +95,11 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                              @Autowired StockBusinessDao dao) {
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
+        stockDao.save(covered);
         dao.save(newBusiness(covered.id));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<String> codes;
         codes = dao.querySampleMissingStockCodes(5);
         assertFalse(codes.isEmpty(), "at least one stock is missing a business intro");
@@ -112,7 +112,7 @@ public class StockBusinessDaoTests extends AbstractDaoTests {
                                @Autowired StockBusinessDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         dao.save(newBusiness(stock.id));
         dao.deleteByStocks(List.of(stock.id));
         final StockBusiness deleted;

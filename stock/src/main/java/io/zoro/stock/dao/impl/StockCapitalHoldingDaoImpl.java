@@ -42,13 +42,6 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
     }
 
     @Override
-    public void saveHoldings(List<StockCapitalHolding> holdings) {
-        if (!holdings.isEmpty()) {
-            session().batchSave(holdings);
-        }
-    }
-
-    @Override
     public List<Stock> queryStocksMissing() {
         final Select stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
@@ -65,7 +58,7 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
                 .select(count(SQLs.DISTINCT, StockCapitalHolding_.stockId).as("cnt"))
                 .from(StockCapitalHolding_.T, AS, "t")
                 .asQuery();
-        return session().queryOne(stmt, Long.class);
+        return session().queryOneNonNull(stmt, Long.class);
     }
 
     @Override
@@ -82,12 +75,11 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
-        final SubQuery stmt = SQLs.subQuery()
+        return SQLs.subQuery()
                 .select(StockCapitalHolding_.stockId)
                 .from(StockCapitalHolding_.T, AS, "x")
                 .where(StockCapitalHolding_.stockId.equal(Stock_.id))
                 .asQuery();
-        return stmt;
     }
 
 }

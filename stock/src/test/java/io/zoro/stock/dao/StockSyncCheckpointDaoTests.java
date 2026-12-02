@@ -17,8 +17,8 @@ public class StockSyncCheckpointDaoTests extends AbstractDaoTests {
     public void saveCheckpointAndFindCheckpoint(@Autowired StockSyncCheckpointDao dao) {
         final StockSyncCheckpoint checkpoint;
         checkpoint = newCheckpoint();
-        dao.saveCheckpoint(checkpoint);
-        assertTrue(checkpoint.id > 0L, "saveCheckpoint must generate a Snowflake id");
+        dao.save(checkpoint);
+        assertTrue(checkpoint.id > 0L, "save must generate a Snowflake id");
         final StockSyncCheckpoint found;
         found = dao.findCheckpoint(checkpoint.taskType, checkpoint.targetKey);
         assertNotNull(found, "findCheckpoint must return the inserted checkpoint");
@@ -36,19 +36,19 @@ public class StockSyncCheckpointDaoTests extends AbstractDaoTests {
     public void queryCheckpoints(@Autowired StockSyncCheckpointDao dao) {
         final StockSyncCheckpoint checkpoint;
         checkpoint = newCheckpoint();
-        dao.saveCheckpoint(checkpoint);
+        dao.save(checkpoint);
         final List<StockSyncCheckpoint> checkpoints;
-        checkpoints = dao.queryCheckpoints();
+        checkpoints = dao.findAll(StockSyncCheckpoint.class);
         final boolean found;
         found = checkpoints.stream().anyMatch(item -> item.id == checkpoint.id);
-        assertTrue(found, "queryCheckpoints must contain the inserted checkpoint");
+        assertTrue(found, "findAll must contain the inserted checkpoint");
     }
 
     @Test
     public void updateCheckpointField(@Autowired StockSyncCheckpointDao dao) {
         final StockSyncCheckpoint checkpoint;
         checkpoint = newCheckpoint();
-        dao.saveCheckpoint(checkpoint);
+        dao.save(checkpoint);
         dao.updateCheckpointField(checkpoint.id, "status", SyncStatus.DONE);
         dao.updateCheckpointField(checkpoint.id, "doneCount", 7L);
         final StockSyncCheckpoint updated;

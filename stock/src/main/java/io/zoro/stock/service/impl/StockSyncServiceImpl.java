@@ -209,7 +209,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     @Override
     public List<StockSyncCheckpoint> queryCheckpoints() {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                _ -> this.checkpointDao.queryCheckpoints());
+                _ -> this.checkpointDao.findAll(StockSyncCheckpoint.class));
     }
 
     /*################################## pipeline (startup three-step) ##################################*/
@@ -222,7 +222,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     @Override
     public List<Stock> allStocks() {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                _ -> this.stockDao.queryAllStocks());
+                _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
     }
 
     @Override
@@ -289,7 +289,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             syncBoardPhase(summary);
 
             final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                    _ -> this.stockDao.queryAllStocks());
+                    _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
             summary.total = stocks.size();
             LOG.info("full sync started, {} stocks", stocks.size());
 
@@ -346,7 +346,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             final List<Map<String, Object>> rows = this.akToolsClient.stockList();
             final Map<String, Stock> existing = new HashMap<>();
             for (Stock stock : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                    _ -> this.stockDao.queryAllStocks())) {
+                    _ -> this.stockDao.findAllWithIdSort(Stock.class, true))) {
                 existing.put(key(stock.exchange, stock.code), stock);
             }
 
@@ -395,12 +395,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         try {
             final Map<String, StockBoard> boards = new HashMap<>();
             for (StockBoard board : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                    _ -> this.boardDao.queryAllBoards())) {
+                    _ -> this.boardDao.findAll(StockBoard.class))) {
                 boards.put(key(board.exchange, board.code), board);
             }
 
             final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                    _ -> this.stockDao.queryAllStocks());
+                    _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
             for (Stock stock : stocks) {
                 final String boardCode = SyncConstants.boardCodeOf(stock.code);
                 final String boardKey = key(stock.exchange, boardCode);
@@ -412,7 +412,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     created.name = SyncConstants.boardNameOf(boardCode);
                     created.source = "DERIVED";
                     this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                            _ -> this.boardDao.saveBoard(created));
+                            _ -> this.boardDao.save(created));
                     boards.put(boardKey, created);
                     board = created;
                 }
@@ -439,7 +439,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final long checkpointId = beginTask(SyncTaskType.COMPANY);
         final Map<String, Long> industryIds = new ConcurrentHashMap<>();
         for (StockIndustry industry : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                _ -> this.industryDao.queryAllIndustries())) {
+                _ -> this.industryDao.findAll(StockIndustry.class))) {
             industryIds.put(industry.name, industry.id);
         }
         final AtomicLong industryCount = new AtomicLong();
@@ -484,7 +484,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             }
 
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-                this.companyDao.saveCompany(company);
+                this.companyDao.save(company);
                 if (company.fullName != null) {
                     this.stockDao.updateField(Stock.class, stock.id, "fullName", company.fullName);
                 }
@@ -516,7 +516,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             industry.name = name;
             industry.source = "CNINFO";
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                    _ -> this.industryDao.saveIndustry(industry));
+                    _ -> this.industryDao.save(industry));
             industryIds.put(name, industry.id);
             return industry.id;
         }
@@ -728,7 +728,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final long checkpointId = beginTask(SyncTaskType.CAPITAL);
         final Map<String, Long> partyIds = new ConcurrentHashMap<>();
         for (StockCapitalParty party : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                _ -> this.partyDao.queryAllCapitalParties())) {
+                _ -> this.partyDao.findAll(StockCapitalParty.class))) {
             partyIds.put(party.name, party.id);
         }
         final Map<String, Stock> stocksByName = new HashMap<>();
@@ -810,7 +810,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
 
                 if (!toSave.isEmpty()) {
-                    this.holdingDao.saveHoldings(toSave);
+                    this.holdingDao.batchSave(toSave);
                 }
             });
         });
@@ -882,7 +882,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 party.partyType = isInstitution(name) ? PartyType.INSTITUTION : PartyType.NATURAL_PERSON;
             }
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                    _ -> this.partyDao.saveCapitalParty(party));
+                    _ -> this.partyDao.save(party));
             partyIds.put(name, party.id);
             return party.id;
         }
@@ -949,7 +949,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     } else {
                         announcement.downloadStatus = AnnouncementStatus.PENDING;
                     }
-                    this.announcementDao.saveAnnouncement(announcement);
+                    this.announcementDao.save(announcement);
                     keys.add(announcementKey);
                 }
             });
@@ -1064,7 +1064,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         stock.name = stockName;
         stock.status = stockName.contains("ST") ? StockStatus.STOPT : StockStatus.NORMAL;
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                _ -> this.stockDao.saveStock(stock));
+                _ -> this.stockDao.save(stock));
         return stock;
     }
 
@@ -1127,7 +1127,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 checkpoint.targetKey = ALL;
                 checkpoint.status = SyncStatus.RUNNING;
                 checkpoint.startedTime = now;
-                this.checkpointDao.saveCheckpoint(checkpoint);
+                this.checkpointDao.save(checkpoint);
                 return checkpoint.id;
             }
             final long id = checkpoint.id;

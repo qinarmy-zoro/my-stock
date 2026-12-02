@@ -1,6 +1,5 @@
 package io.zoro.stock.dao.impl;
 
-import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
@@ -23,16 +22,6 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
     }
 
     @Override
-    public List<Stock> queryAllStocks() {
-        final Select stmt = SQLs.query()
-                .select("t", SQLs.PERIOD, Stock_.T)
-                .from(Stock_.T, AS, "t")
-                .orderBy(Stock_.id)
-                .asQuery();
-        return session().queryObjectList(stmt, Stock::new);
-    }
-
-    @Override
     public Stock findStock(Exchange exchange, String code) {
         final Select stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, Stock_.T)
@@ -41,11 +30,6 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
                 .and(Stock_.code.equal(SQLs::literal, code))
                 .asQuery();
         return session().queryOne(stmt, Stock.class);
-    }
-
-    @Override
-    public void saveStock(Stock stock) {
-        session().save(stock, LiteralMode.PREFERENCE);
     }
 
     @Override

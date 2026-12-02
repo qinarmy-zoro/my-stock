@@ -20,15 +20,15 @@ public class StockCapitalHoldingDaoTests extends AbstractDaoTests {
                                                 @Autowired StockCapitalHoldingDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
+        stockDao.save(stock);
         final StockCapitalParty party;
         party = newParty();
-        partyDao.saveCapitalParty(party);
+        partyDao.save(party);
         final LocalDate reportDate;
         reportDate = LocalDate.of(2024, 12, 31);
         final StockCapitalHolding holding;
         holding = newHolding(stock.id, party.id, HoldingType.TOP10, reportDate);
-        dao.saveHoldings(List.of(holding));
+        dao.batchSave(List.of(holding));
         final Set<String> expected;
         expected = Set.of(StockCapitalHoldingDao.holdingKey(party.id, HoldingType.TOP10, reportDate));
         final Set<String> actual;
@@ -42,15 +42,15 @@ public class StockCapitalHoldingDaoTests extends AbstractDaoTests {
                                    @Autowired StockCapitalHoldingDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        partyDao.saveCapitalParty(party);
+        partyDao.save(party);
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
-        dao.saveHoldings(List.of(newHolding(covered.id, party.id, HoldingType.TOP10,
+        stockDao.save(covered);
+        dao.batchSave(List.of(newHolding(covered.id, party.id, HoldingType.TOP10,
                 LocalDate.of(2024, 12, 31))));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<Stock> stocks;
         stocks = dao.queryStocksMissing();
         final boolean containsMissing;
@@ -67,11 +67,11 @@ public class StockCapitalHoldingDaoTests extends AbstractDaoTests {
                                    @Autowired StockCapitalHoldingDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        partyDao.saveCapitalParty(party);
+        partyDao.save(party);
         final Stock stock;
         stock = newStock(uniqueCode());
-        stockDao.saveStock(stock);
-        dao.saveHoldings(List.of(newHolding(stock.id, party.id, HoldingType.INSTITUTION,
+        stockDao.save(stock);
+        dao.batchSave(List.of(newHolding(stock.id, party.id, HoldingType.INSTITUTION,
                 LocalDate.of(2024, 12, 31))));
         assertTrue(dao.countCoveredStocks() >= 1L, "covered stock count must include the fixture");
     }
@@ -82,15 +82,15 @@ public class StockCapitalHoldingDaoTests extends AbstractDaoTests {
                                              @Autowired StockCapitalHoldingDao dao) {
         final StockCapitalParty party;
         party = newParty();
-        partyDao.saveCapitalParty(party);
+        partyDao.save(party);
         final Stock covered;
         covered = newStock(uniqueCode());
-        stockDao.saveStock(covered);
-        dao.saveHoldings(List.of(newHolding(covered.id, party.id, HoldingType.TOP10,
+        stockDao.save(covered);
+        dao.batchSave(List.of(newHolding(covered.id, party.id, HoldingType.TOP10,
                 LocalDate.of(2024, 12, 31))));
         final Stock missing;
         missing = newStock(uniqueCode());
-        stockDao.saveStock(missing);
+        stockDao.save(missing);
         final List<String> codes;
         codes = dao.querySampleMissingStockCodes(5);
         assertFalse(codes.isEmpty(), "at least one stock is missing holdings");
