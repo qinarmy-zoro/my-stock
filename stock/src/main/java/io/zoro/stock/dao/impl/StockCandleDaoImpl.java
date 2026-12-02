@@ -8,7 +8,6 @@ import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockCandleDao;
-import io.zoro.stock.domain.AdjustType;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCandle_;
 import io.zoro.stock.domain.Stock_;
@@ -34,7 +33,6 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .select(StockCandle_.tradeDate)
                 .from(StockCandle_.T, AS, "t")
                 .where(StockCandle_.stockId.equal(SQLs::literal, stockId))
-                .and(StockCandle_.adjustType.equal(SQLs::literal, AdjustType.QFQ))
                 .orderBy(StockCandle_.tradeDate.desc())
                 .limit(CONST_1)
                 .asQuery();

@@ -455,7 +455,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             if (rows.isEmpty()) {
                 return;
             }
-            final Map<String, Object> row = rows.get(0);
+            final Map<String, Object> row = rows.getFirst();
             final String industryName = AkToolsClient.str(row, "所属行业", "行业", "所属行业板块");
             final StockCompany company = new StockCompany();
             company.stockId = stock.id;
