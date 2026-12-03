@@ -59,6 +59,20 @@ public class StockAnnouncementDaoImpl extends ArmyBaseDao implements StockAnnoun
     }
 
     @Override
+    public List<StockAnnouncement> queryDownloadable(int maxRetryCount, int limit) {
+        final Select stmt = SQLs.query()
+                .select("t", SQLs.PERIOD, StockAnnouncement_.T)
+                .from(StockAnnouncement_.T, AS, "t")
+                .where(StockAnnouncement_.downloadStatus.equal(SQLs::literal, AnnouncementStatus.PENDING)
+                        .or(StockAnnouncement_.downloadStatus.equal(SQLs::literal, AnnouncementStatus.FAILED)
+                                .and(StockAnnouncement_.retryCount.less(SQLs::literal, maxRetryCount))))
+                .orderBy(StockAnnouncement_.publishTime.desc(), StockAnnouncement_.id)
+                .limit(limit)
+                .asQuery();
+        return session().queryObjectList(stmt, StockAnnouncement::new);
+    }
+
+    @Override
     public void updateAnnouncementField(long id, String fieldName, Object fieldValue) {
         updateField(StockAnnouncement.class, id, fieldName, fieldValue);
     }

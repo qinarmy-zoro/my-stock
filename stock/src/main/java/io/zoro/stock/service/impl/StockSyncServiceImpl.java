@@ -79,6 +79,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// Stocks per concurrent chunk; a crash loses at most this many stocks of progress.
     private static final int STOCK_CHUNK_SIZE = 10;
 
+    /// Maximum PDF transfer attempts before a failed announcement stops being retried.
+    private static final int MAX_PDF_RETRY = 3;
+
+    /// PDF transfer batch size used by the automatic repair pass.
+    private static final int PDF_REPAIR_BATCH_SIZE = 200;
+
     private final StockDao stockDao;
 
     private final StockBoardDao boardDao;
@@ -211,7 +217,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     @Override
     public List<StockSyncCheckpoint> queryCheckpoints() {
-        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        return this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.checkpointDao.findAll(StockSyncCheckpoint.class));
     }
 
@@ -224,7 +230,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     @Override
     public List<Stock> allStocks() {
-        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        return this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
     }
 
@@ -291,7 +297,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             syncStockList(summary);
             syncBoardPhase(summary);
 
-            final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+            final List<Stock> stocks = this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
             summary.total = stocks.size();
             LOG.info("full sync started, {} stocks", stocks.size());
@@ -348,7 +354,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         try {
             final List<Map<String, Object>> rows = this.akToolsClient.stockList();
             final Map<String, Stock> existing = new HashMap<>();
-            for (Stock stock : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+            for (Stock stock : this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.stockDao.findAllWithIdSort(Stock.class, true))) {
                 existing.put(key(stock.exchange, stock.code), stock);
             }
@@ -397,12 +403,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final PhaseResult result = new PhaseResult();
         try {
             final Map<String, StockBoard> boards = new HashMap<>();
-            for (StockBoard board : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+            for (StockBoard board : this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.boardDao.findAll(StockBoard.class))) {
                 boards.put(key(board.exchange, board.code), board);
             }
 
-            final List<Stock> stocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+            final List<Stock> stocks = this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.stockDao.findAllWithIdSort(Stock.class, true));
             for (Stock stock : stocks) {
                 final String boardCode = SyncConstants.boardCodeOf(stock.code);
@@ -441,7 +447,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private void syncCompanyPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task = beginTask(SyncTaskType.COMPANY);
         final Map<String, Long> industryIds = new ConcurrentHashMap<>();
-        for (StockIndustry industry : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        for (StockIndustry industry : this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.industryDao.findAll(StockIndustry.class))) {
             industryIds.put(industry.name, industry.id);
         }
@@ -449,7 +455,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: a stock whose profile is already stored must not be requested again.
-            final StockCompany stored = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+            final StockCompany stored = this.transactionTemplate.executeSingle(true,
                     _ -> this.companyDao.findCompany(stock.id));
             if (stored != null) {
                 return;
@@ -564,7 +570,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final TaskHandle task = beginTask(SyncTaskType.CANDLE);
         final LocalDate today = LocalDate.now();
         final PhaseResult result = forEachStock(task, stocks, stock -> {
-            final LocalDate max = this.transactionTemplate.execute(true,
+            final LocalDate max = this.transactionTemplate.executeSingle(true,
                     _ -> this.candleDao.maxCandleDate(stock.id));
             LocalDate start = max == null ? this.properties.sync.candleStartDate : max.plusDays(1);
             if (start.isAfter(today)) {
@@ -574,7 +580,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             if (max == null) {
                 lastClose = null;
             } else {
-                lastClose = this.transactionTemplate.execute(true,
+                lastClose = this.transactionTemplate.executeSingle(true,
                         _ -> this.candleDao.lastCandleClose(stock.id));
             }
             final List<Map<String, Object>> rows = this.akToolsClient.dailyCandle(stock.code, start, today);
@@ -739,7 +745,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private void syncCapitalPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task = beginTask(SyncTaskType.CAPITAL);
         final Map<String, Long> partyIds = new ConcurrentHashMap<>();
-        for (StockCapitalParty party : this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        for (StockCapitalParty party : this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.partyDao.findAll(StockCapitalParty.class))) {
             partyIds.put(party.name, party.id);
         }
@@ -751,7 +757,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: skip stocks that already have holder rows.
-            final Set<String> storedKeys = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+            final Set<String> storedKeys = this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.holdingDao.queryHoldingKeys(stock.id));
             if (!storedKeys.isEmpty()) {
                 return;
@@ -918,7 +924,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final LocalDate globalStart = this.properties.sync.announcementStartDate;
         final PhaseResult result = forEachStock(task, stocks, stock -> {
             // Incremental: resume from the latest stored publish time minus a 7-day overlap.
-            final LocalDateTime latest = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+            final LocalDateTime latest = this.transactionTemplate.executeSingle(true,
                     _ -> this.announcementDao.maxAnnouncementTime(stock.id));
             LocalDate start = globalStart;
             if (latest != null) {
@@ -928,46 +934,70 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
             }
             final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code, start, today);
-            if (rows.isEmpty()) {
-                return;
-            }
-            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-                final Set<String> keys = this.announcementDao.queryAnnouncementKeys(stock.id);
-                for (Map<String, Object> row : rows) {
-                    final String title = AkToolsClient.str(row, "公告标题", "标题");
-                    final LocalDateTime publishTime = AkToolsClient.dateTime(row, "公告时间", "发布日期", "公告日期");
-                    if (title == null || publishTime == null) {
-                        continue;
-                    }
-                    final String announcementKey = sha256(stock.id + "|" + publishTime + "|" + title);
-                    if (keys.contains(announcementKey)) {
-                        continue;
-                    }
-                    final String detailUrl = AkToolsClient.str(row, "公告链接", "公告网址", "链接", "pdf");
-                    final String pdfUrl = resolvePdfUrl(detailUrl);
-                    final StockAnnouncement announcement = new StockAnnouncement();
-                    announcement.stockId = stock.id;
-                    announcement.title = title;
-                    announcement.noticeType = AkToolsClient.str(row, "公告类型", "类别");
-                    announcement.publishTime = publishTime;
-                    announcement.announcementKey = announcementKey;
-                    announcement.source = "CNINFO";
-                    announcement.sourceUrl = detailUrl;
-                    announcement.pdfUrl = pdfUrl;
-                    announcement.bucket = this.properties.minio.bucket;
-                    if (pdfUrl == null) {
-                        announcement.downloadStatus = AnnouncementStatus.FAILED;
-                        announcement.failReason = "missing pdf url";
-                    } else {
-                        announcement.downloadStatus = AnnouncementStatus.PENDING;
-                    }
-                    this.announcementDao.save(announcement);
-                    keys.add(announcementKey);
-                }
-            });
+            storeAnnouncements(stock, rows);
         });
         finishTask(task, result, summary);
         summary.tableCounts.put(SyncTaskType.ANNOUNCEMENT.name(), result.done);
+    }
+
+    /// Re-fetch the last `days` days of announcements for every stock, then retry failed PDFs.
+    ///
+    /// ### Idempotency
+    /// Inserts are deduplicated by `announcement_key`, so re-running the repair stores nothing twice;
+    /// PDF transfer picks up `PENDING` rows plus `FAILED` rows below `MAX_PDF_RETRY`.
+    @Override
+    public void repairRecentAnnouncements(int days) {
+        final int window = Math.max(1, days);
+        final LocalDate end = LocalDate.now();
+        final LocalDate start = end.minusDays(window - 1L);
+        final List<Stock> stocks = allStocks();
+        final PhaseResult result = forEachStock(stocks, stock -> {
+            final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code, start, end);
+            storeAnnouncements(stock, rows);
+        });
+        downloadPdfs(PDF_REPAIR_BATCH_SIZE);
+        LOG.info("[announcement] repaired {} -> {}, succeeded={}, failed={}", start, end, result.done, result.failed);
+    }
+
+    /// Persist announcement rows for one stock; idempotent through `announcement_key`.
+    private void storeAnnouncements(Stock stock, List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            final Set<String> keys = this.announcementDao.queryAnnouncementKeys(stock.id);
+            for (Map<String, Object> row : rows) {
+                final String title = AkToolsClient.str(row, "公告标题", "标题");
+                final LocalDateTime publishTime = AkToolsClient.dateTime(row, "公告时间", "发布日期", "公告日期");
+                if (title == null || publishTime == null) {
+                    continue;
+                }
+                final String announcementKey = sha256(stock.id + "|" + publishTime + "|" + title);
+                if (keys.contains(announcementKey)) {
+                    continue;
+                }
+                final String detailUrl = AkToolsClient.str(row, "公告链接", "公告网址", "链接", "pdf");
+                final String pdfUrl = resolvePdfUrl(detailUrl);
+                final StockAnnouncement announcement = new StockAnnouncement();
+                announcement.stockId = stock.id;
+                announcement.title = title;
+                announcement.noticeType = AkToolsClient.str(row, "公告类型", "类别");
+                announcement.publishTime = publishTime;
+                announcement.announcementKey = announcementKey;
+                announcement.source = "CNINFO";
+                announcement.sourceUrl = detailUrl;
+                announcement.pdfUrl = pdfUrl;
+                announcement.bucket = this.properties.minio.bucket;
+                if (pdfUrl == null) {
+                    announcement.downloadStatus = AnnouncementStatus.FAILED;
+                    announcement.failReason = "missing pdf url";
+                } else {
+                    announcement.downloadStatus = AnnouncementStatus.PENDING;
+                }
+                this.announcementDao.save(announcement);
+                keys.add(announcementKey);
+            }
+        });
     }
 
     /*################################## PDF transfer ##################################*/
@@ -975,8 +1005,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private void downloadPdfs(int batchSize) {
         final long maxRounds = 2000L;
         for (long round = 0; round < maxRounds; round++) {
-            final List<StockAnnouncement> batch = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
-                    _ -> this.announcementDao.queryAnnouncementsByStatus(AnnouncementStatus.PENDING, batchSize));
+            final List<StockAnnouncement> batch = this.transactionTemplate.executeSingleNoNull(true,
+                    _ -> this.announcementDao.queryDownloadable(MAX_PDF_RETRY, batchSize));
             if (batch.isEmpty()) {
                 return;
             }
@@ -1059,7 +1089,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     private Stock ensureStock(String code) {
         final Exchange exchange = SyncConstants.exchangeOf(code);
-        final Stock existing = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+        final Stock existing = this.transactionTemplate.executeSingle(true,
                 _ -> this.stockDao.findStock(exchange, code));
         if (existing != null) {
             return existing;

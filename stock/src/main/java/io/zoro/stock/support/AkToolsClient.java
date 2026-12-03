@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +51,15 @@ public class AkToolsClient {
     private static final DateTimeFormatter DATE_TIME_MINUTE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    /// Attempts per AKTools call before the row is reported as failed.
+    private static final int MAX_ATTEMPTS = 4;
+
+    /// Base backoff for a retried AKTools call; doubles on every further attempt.
+    private static final long RETRY_BASE_MILLIS = 1000L;
+
+    /// CNINFO caps one disclosure query at about 3000 rows, so a saturated window must be split.
+    private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
 
     private final AkToolsProperties properties;
 
@@ -125,13 +135,31 @@ public class AkToolsClient {
     }
 
     /// Announcement metadata (`stock_zh_a_disclosure_report_cninfo`).
+    ///
+    /// The upstream caps a single query at roughly 3000 rows and silently drops the oldest
+    /// records, so a saturated date window is split in half and queried again.
     public List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate) {
+        final List<Map<String, Object>> rows = new ArrayList<>();
+        collectAnnouncements(code, startDate, endDate, rows);
+        return rows;
+    }
+
+    private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
+                                      List<Map<String, Object>> rows) {
         final Map<String, Object> query = new LinkedHashMap<>();
         query.put("symbol", code);
         query.put("market", "沪深京");
         query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        return getArray("stock_zh_a_disclosure_report_cninfo", query);
+        final List<Map<String, Object>> window = getArray("stock_zh_a_disclosure_report_cninfo", query);
+        final long days = ChronoUnit.DAYS.between(startDate, endDate);
+        if (window.size() >= ANNOUNCEMENT_WINDOW_LIMIT && days > 0L) {
+            final LocalDate middle = startDate.plusDays(days / 2);
+            collectAnnouncements(code, startDate, middle, rows);
+            collectAnnouncements(code, middle.plusDays(1), endDate, rows);
+        } else {
+            rows.addAll(window);
+        }
     }
 
     /*################################## transport ##################################*/
@@ -140,34 +168,61 @@ public class AkToolsClient {
     public List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
         semaphore.acquireUninterruptibly();
         try {
-            throttle();
             final String url = buildUrl(apiName, query);
             final HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(properties.readTimeout)
                     .header("Accept", "application/json")
                     .GET()
                     .build();
+            return fetchArray(apiName, url, request);
+        } finally {
+            semaphore.release();
+        }
+    }
 
-            final HttpResponse<String> response;
+    /// Sends one request, retrying transient upstream failures with exponential backoff.
+    ///
+    /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
+    /// is usually momentary; without retries a full-market pass loses most stocks.
+    private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
+        List<Map<String, Object>> rows = null;
+        String lastError = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS && rows == null; attempt++) {
+            throttle();
             try {
-                response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                final HttpResponse<String> response = httpClient.send(request,
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                final int status = response.statusCode();
+                if (status / 100 == 2) {
+                    rows = parseArray(apiName, response.body());
+                } else if (status >= 500 || status == 429) {
+                    lastError = "HTTP " + status + ": " + truncate(response.body());
+                    backoff(attempt, lastError);
+                } else {
+                    throw new AkToolsException(String.format("AKTools %s returned HTTP %s: %s",
+                            apiName, status, truncate(response.body())));
+                }
             } catch (IOException e) {
-                throw new AkToolsException("AKTools request failed: " + url, e);
+                lastError = "request failed: " + e.getMessage();
+                backoff(attempt, lastError);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new AkToolsException("AKTools request interrupted: " + url, e);
             }
+        }
+        if (rows == null) {
+            throw new AkToolsException(String.format("AKTools %s failed after %d attempts: %s (%s)",
+                    apiName, MAX_ATTEMPTS, lastError, url));
+        }
+        return rows;
+    }
 
-            if (response.statusCode() / 100 != 2) {
-                throw new AkToolsException(String.format("AKTools %s returned HTTP %s: %s",
-                        apiName, response.statusCode(), truncate(response.body())));
-            }
-
-            final String body = response.body();
-            if (body == null || body.isBlank()) {
-                return List.of();
-            }
-
+    /// Parses one response body into flat rows.
+    private List<Map<String, Object>> parseArray(String apiName, String body) {
+        final List<Map<String, Object>> rows;
+        if (body == null || body.isBlank()) {
+            rows = List.of();
+        } else {
             final JsonNode node;
             try {
                 node = objectMapper.readTree(body);
@@ -178,12 +233,26 @@ public class AkToolsClient {
                 throw new AkToolsException(String.format("AKTools %s returned non-array payload: %s",
                         apiName, truncate(body)));
             }
-            final List<Map<String, Object>> rows = objectMapper.convertValue(node,
+            final List<Map<String, Object>> parsed = objectMapper.convertValue(node,
                     new TypeReference<List<Map<String, Object>>>() {
                     });
-            return rows == null ? List.of() : rows;
-        } finally {
-            semaphore.release();
+            rows = parsed == null ? List.of() : parsed;
+        }
+        return rows;
+    }
+
+    /// Sleeps before the next attempt; the last attempt returns immediately.
+    private static void backoff(int attempt, String reason) {
+        if (attempt >= MAX_ATTEMPTS) {
+            return;
+        }
+        final long delay = RETRY_BASE_MILLIS << (attempt - 1);
+        LOG.warn("AKTools request failed (attempt {}/{}): {}, retrying in {} ms",
+                attempt, MAX_ATTEMPTS, reason, delay);
+        try {
+            Thread.sleep(delay);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

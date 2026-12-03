@@ -100,7 +100,7 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
     /// Backfill the issue price for stocks whose coverage is complete but `issue_price` is null.
     private void backfillIpoPrices(SyncSummary summary) {
         final List<Stock> missing;
-        missing = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        missing = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.stockDao.queryStocksMissingIssuePrice());
         LOG.info("[step2] {} stocks missing issue price, backfilling", missing.size());
         if (missing.isEmpty()) {

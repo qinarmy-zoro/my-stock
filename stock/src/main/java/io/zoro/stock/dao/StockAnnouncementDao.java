@@ -18,6 +18,9 @@ public interface StockAnnouncementDao extends BaseDao {
 
     List<StockAnnouncement> queryAnnouncementsByStatus(AnnouncementStatus status, int limit);
 
+    /// Rows whose PDF still needs transfer: `PENDING` rows plus `FAILED` rows below the retry cap.
+    List<StockAnnouncement> queryDownloadable(int maxRetryCount, int limit);
+
     void updateAnnouncementField(long id, String fieldName, Object fieldValue);
 
     long countAnnouncements(AnnouncementStatus status);

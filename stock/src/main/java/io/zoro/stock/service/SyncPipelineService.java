@@ -44,6 +44,9 @@ public interface SyncPipelineService extends BaseService {
     /// Download pending announcement PDFs into MinIO until none remain.
     void downloadPendingPdfs(int batchSize);
 
+    /// Re-fetch the last `days` days of announcements for every stock and retry failed PDFs.
+    void repairRecentAnnouncements(int days);
+
     /// Publish a run summary as the current/latest one (visible via {@code /api/sync/summary}).
     void publishSummary(SyncSummary summary);
 

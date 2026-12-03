@@ -72,7 +72,8 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         }
         repairCandleGaps(summary);
         repairCompanyNullFields(summary);
-        this.pipeline.downloadPendingPdfs(200);
+        // Backfill the last two days of announcements and retry failed PDF transfers.
+        this.pipeline.repairRecentAnnouncements(2);
         LOG.info("[step3] field repair done");
     }
 
@@ -108,7 +109,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     private boolean isRepairDone() {
         final StockSyncCheckpoint checkpoint;
-        checkpoint = this.transactionTemplate.execute(Isolation.READ_COMMITTED, true,
+        checkpoint = this.transactionTemplate.executeSingle(true,
                 _ -> this.checkpointDao.findCheckpoint(SyncTaskType.FIELD_REPAIR, ALL));
         return checkpoint != null && checkpoint.status == SyncStatus.DONE;
     }
@@ -138,7 +139,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     private void repairCandleGaps(SyncSummary summary) {
         final List<Stock> gapStocks;
-        gapStocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        gapStocks = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.candleDao.queryStocksWithCandleGap());
         if (gapStocks.isEmpty()) {
             return;
@@ -153,7 +154,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     private void repairCompanyNullFields(SyncSummary summary) {
         final List<Stock> companyStocks;
-        companyStocks = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+        companyStocks = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.companyDao.queryStocksWithCompanyNullFields());
         if (companyStocks.isEmpty()) {
             return;

@@ -4,7 +4,7 @@ import io.army.generator.FieldGeneratorFactory;
 import io.army.generator.StandaloneFieldGeneratorFactory;
 import io.army.session.SyncSessionContext;
 import io.army.session.SyncSessionFactory;
-import io.army.spring.sync.ArmySyncLocalTransactionManager;
+import io.army.spring.sync.ArmySyncLocalSessionTransactionManager;
 import io.army.spring.sync.ArmySyncSessionFactoryBean;
 import io.army.spring.sync.DefaultArmyTransactionTemplate;
 import io.army.spring.sync.TransactionTemplate;
@@ -53,22 +53,24 @@ public class DataSourceConfiguration {
     }
 
     @Bean
-    public ArmySyncLocalTransactionManager stockSyncTransactionManager(SyncSessionFactory sessionFactory) {
-        final ArmySyncLocalTransactionManager manager = ArmySyncLocalTransactionManager.create(sessionFactory);
+    public ArmySyncLocalSessionTransactionManager stockSyncTransactionManager(SyncSessionFactory sessionFactory) {
+        final ArmySyncLocalSessionTransactionManager manager = ArmySyncLocalSessionTransactionManager.create(sessionFactory);
         manager.setNestedTransactionAllowed(true);
+        manager.setValidateExistingTransaction(true);
+        manager.setValidateExistingTransactionForSupports(true);
+
         return manager.setUseDataSourceTimeout(true)
                 .setUseTransactionName(true)
-                .setUseTransactionLabel(true)
-                .setPseudoTransactionAllowed(true);
+                .setUseTransactionLabel(true);
     }
 
     @Bean
-    public SyncSessionContext stockSyncSessionContext(ArmySyncLocalTransactionManager manager) {
+    public SyncSessionContext stockSyncSessionContext(ArmySyncLocalSessionTransactionManager manager) {
         return manager.getSessionContext();
     }
 
     @Bean
-    public TransactionTemplate stockTransactionTemplate(ArmySyncLocalTransactionManager manager) {
+    public TransactionTemplate stockTransactionTemplate(ArmySyncLocalSessionTransactionManager manager) {
         return new DefaultArmyTransactionTemplate(manager, true);
     }
 
