@@ -60,8 +60,9 @@ public class StockSyncController {
         return Map.of("batchSize", batchSize, "status", "done");
     }
 
-    /// Announcement-only line: re-fetch the last `days` days for every stock, then retry PDFs.
+    /// Announcement-only line: re-fetch the last `days` days of announcements for every stock.
     /// Submitted to the sync executor, so it returns immediately with the task id.
+    /// PDFs are not touched; use `/announcements/pdfs` afterwards.
     @PostMapping("/announcements/repair")
     public ResponseEntity<Map<String, String>> repairAnnouncements(
             @RequestParam(value = "days", defaultValue = "2") int days) {
