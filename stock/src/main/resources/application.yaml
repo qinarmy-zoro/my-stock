@@ -29,8 +29,8 @@ stock:
     base-url: http://127.0.0.1:18080/api/public
     connect-timeout: 10s
     read-timeout: 120s
-    concurrency: 4
-    request-interval-ms: 200
+    concurrency: 1
+    request-interval-ms: 1000
   minio:
     endpoint: http://127.0.0.1:9000
     access-key: minioadmin

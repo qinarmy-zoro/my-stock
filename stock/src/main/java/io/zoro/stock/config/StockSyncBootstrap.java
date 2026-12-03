@@ -3,6 +3,7 @@ package io.zoro.stock.config;
 import io.zoro.stock.service.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -34,18 +35,27 @@ public class StockSyncBootstrap implements ApplicationRunner {
 
     private final FieldRepairService fieldRepairService;
 
+    /// When `false`, startup skips the three steps; manual endpoints stay available.
+    private final boolean autoRun;
+
     public StockSyncBootstrap(SyncPipelineService pipeline,
                               IncrementalSyncService incrementalSyncService,
                               HistoricalBackfillService historicalBackfillService,
-                              FieldRepairService fieldRepairService) {
+                              FieldRepairService fieldRepairService,
+                              @Value("${stock.sync.auto-run:true}") boolean autoRun) {
         this.pipeline = pipeline;
         this.incrementalSyncService = incrementalSyncService;
         this.historicalBackfillService = historicalBackfillService;
         this.fieldRepairService = fieldRepairService;
+        this.autoRun = autoRun;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        if (!this.autoRun) {
+            LOG.info("startup sync disabled by stock.sync.auto-run=false");
+            return;
+        }
         if (this.pipeline.isRunning()) {
             LOG.info("sync already running, skip startup bootstrap");
             return;

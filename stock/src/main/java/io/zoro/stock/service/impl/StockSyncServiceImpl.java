@@ -181,6 +181,42 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     @Override
+    public String startAnnouncementRepair(int days) {
+        final String taskId = UUID.randomUUID().toString();
+        this.fullSyncExecutor.submit(() -> runAnnouncementRepair(taskId, days));
+        return taskId;
+    }
+
+    /// Announcement-only line: no company / candle / business / capital phases, so the whole
+    /// market finishes in the time of one announcement query per stock. PDFs are **not**
+    /// transferred here; they are drained separately through the PDF endpoint.
+    private void runAnnouncementRepair(String taskId, int days) {
+        final SyncSummary summary;
+        summary = newSummary("ANNOUNCEMENT_REPAIR");
+        summary.taskId = taskId;
+        summary.running = true;
+        summary.startedTime = LocalDateTime.now();
+        this.lastSummary.set(summary);
+        try {
+            final PhaseResult result;
+            result = fetchRecentAnnouncements(days);
+            summary.total = result.total + result.skipped;
+            summary.failed = result.failed;
+            summary.succeeded = summary.total - summary.failed;
+            summary.message = "done";
+            LOG.info("announcement repair finished, total={} succeeded={} failed={}",
+                    summary.total, summary.succeeded, summary.failed);
+        } catch (Exception e) {
+            summary.message = e.getMessage();
+            LOG.error("announcement repair failed", e);
+        } finally {
+            summary.running = false;
+            summary.finishedTime = LocalDateTime.now();
+            this.lastSummary.set(summary);
+        }
+    }
+
+    @Override
     public SyncSummary syncOneStock(String code) {
         final SyncSummary summary = newSummary("SINGLE");
         summary.running = true;
@@ -947,6 +983,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// PDF transfer picks up `PENDING` rows plus `FAILED` rows below `MAX_PDF_RETRY`.
     @Override
     public void repairRecentAnnouncements(int days) {
+        final PhaseResult result;
+        result = fetchRecentAnnouncements(days);
+        downloadPdfs(PDF_REPAIR_BATCH_SIZE);
+        LOG.info("[announcement] repair finished, succeeded={}, failed={}", result.done, result.failed);
+    }
+
+    /// Re-fetch the recent announcement window for every stock (metadata only).
+    private PhaseResult fetchRecentAnnouncements(int days) {
         final int window = Math.max(1, days);
         final LocalDate end = LocalDate.now();
         final LocalDate start = end.minusDays(window - 1L);
@@ -955,8 +999,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             final List<Map<String, Object>> rows = this.akToolsClient.announcements(stock.code, start, end);
             storeAnnouncements(stock, rows);
         });
-        downloadPdfs(PDF_REPAIR_BATCH_SIZE);
         LOG.info("[announcement] repaired {} -> {}, succeeded={}, failed={}", start, end, result.done, result.failed);
+        return result;
     }
 
     /// Persist announcement rows for one stock; idempotent through `announcement_key`.
@@ -1004,16 +1048,19 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     private void downloadPdfs(int batchSize) {
         final long maxRounds = 2000L;
+        int processed = 0;
         for (long round = 0; round < maxRounds; round++) {
             final List<StockAnnouncement> batch = this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.announcementDao.queryDownloadable(MAX_PDF_RETRY, batchSize));
             if (batch.isEmpty()) {
-                return;
+                break;
             }
             for (StockAnnouncement announcement : batch) {
                 downloadOne(announcement);
             }
+            processed += batch.size();
         }
+        LOG.info("[announcement] pdf transfer finished, processed={}", processed);
     }
 
     private void downloadOne(StockAnnouncement announcement) {
@@ -1057,8 +1104,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 this.announcementDao.updateAnnouncementField(announcement.id, "downloadStatus", AnnouncementStatus.DONE);
             });
         } catch (Exception e) {
-            LOG.warn("download announcement {} failed: {}", announcement.id, e.getMessage());
-            markFailed(announcement, e.getMessage());
+            final String reason;
+            reason = e.getClass().getSimpleName() + ": " + e.getMessage();
+            LOG.warn("download announcement {} failed: {}", announcement.id, reason);
+            markFailed(announcement, reason);
         }
     }
 
@@ -1285,6 +1334,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         long cursor = resumeAfterId;
         boolean contiguous = true;
         for (int from = 0; from < pending.size(); from += STOCK_CHUNK_SIZE) {
+            if (from > 0 && from % 100 == 0) {
+                LOG.info("sync progress {}/{}", from, pending.size());
+            }
             final int to = Math.min(from + STOCK_CHUNK_SIZE, pending.size());
             final List<Stock> chunk = pending.subList(from, to);
             final List<Callable<Boolean>> tasks = new ArrayList<>(chunk.size());
