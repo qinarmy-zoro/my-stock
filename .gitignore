@@ -10,6 +10,8 @@ target/
 *.iml
 *.ipr
 
+.dshwolf/
+
 ### Eclipse ###
 .apt_generated
 .classpath

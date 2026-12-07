@@ -1,417 +1,195 @@
 package io.zoro.stock.support;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.atomic.AtomicLong;
 
-/// HTTP client for the **AKTools public API**.
+/// AKTools 公共 API 的 HTTP 客户端契约。
 ///
-/// <p>AKTools exposes akshare functions as `GET /api/public/{function}` and returns a JSON array
-/// of flat objects whose keys are the original Chinese column names. This client keeps the raw
-/// rows as `List<Map<String, Object>>` and offers tolerant readers because akshare column names
-/// change between releases.</p>
+/// AKTools 把 akshare 函数暴露为 `GET /api/public/{function}`，响应是一个由扁平对象组成的
+/// JSON 数组，对象的键是 akshare 原始中文列名。本接口以 `List<Map<String, Object>>` 原样
+/// 承载这些行，不绑定具体实体：上游列名在 akshare 版本之间会变化，因此写入数据库前应使用
+/// `AkToolsRowReader` 的容错读取方法。
 ///
-/// ### Throttling
-/// A semaphore limits concurrent requests to `stock.aktools.concurrency`, and a minimal interval
-/// (`stock.aktools.request-interval-ms`) is enforced between two consecutive requests.
+/// ## 实现约定
+/// - 实例由 Spring 以 `akToolsClient` 名称注册，通过构造器注入使用；调用方只依赖本接口。
+/// - 所有实例方法都受两级限流：并发上限 `stock.aktools.concurrency`，两次请求最小间隔
+///   `stock.aktools.request-interval-ms`。
+/// - 瞬时失败（HTTP 5xx、429、IO 异常）最多尝试 4 次（含首次），退避从 1 秒开始翻倍；
+///   其余 4xx 立即失败。
+/// - 除限流状态外无共享可变数据，实例可被多个线程并发调用。
 ///
-/// ### Example
+/// ## 示例
 /// ```java
-/// List<Map<String, Object>> rows = client.getArray("stock_info_a_code_name", Map.of());
+/// List<Map<String, Object>> rows = client.stockList();
+/// for (Map<String, Object> row : rows) {
+///     String code = AkToolsRowReader.str(row, "code", "股票代码", "证券代码");
+/// }
 /// ```
-@Component
-public class AkToolsClient {
-
-    private static final Logger LOG = LoggerFactory.getLogger(AkToolsClient.class);
-
-    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    private static final DateTimeFormatter DATE_TIME_MINUTE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-    /// Attempts per AKTools call before the row is reported as failed.
-    private static final int MAX_ATTEMPTS = 4;
-
-    /// Base backoff for a retried AKTools call; doubles on every further attempt.
-    private static final long RETRY_BASE_MILLIS = 1000L;
-
-    /// CNINFO caps one disclosure query at about 3000 rows, so a saturated window must be split.
-    private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
-
-    private final AkToolsProperties properties;
-
-    private final ObjectMapper objectMapper;
-
-    private final HttpClient httpClient;
-
-    private final Semaphore semaphore;
-
-    private final AtomicLong lastRequestMillis = new AtomicLong(0L);
-
-    public AkToolsClient(AkToolsProperties properties) {
-        this.properties = properties;
-        this.objectMapper = new ObjectMapper();
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(properties.connectTimeout)
-                .build();
-        this.semaphore = new Semaphore(Math.max(1, properties.concurrency), true);
-    }
+///
+/// ## 注意事项
+/// - 返回的行只做原样透传，不做字段校验、去重或排序；缺列时对应读取方法返回 `null`。
+/// - 上游对部分接口有行数上限并会静默截断，批量拉取时应按接口说明拆分时间窗口。
+/// - 所有传输失败最终以 `AkToolsException` 抛出，调用方不应依赖底层 `IOException`。
+public interface AkToolsClient {
 
     /*################################## business api ##################################*/
 
-    /// Stock list (`stock_info_a_code_name`).
-    public List<Map<String, Object>> stockList() {
-        return getArray("stock_info_a_code_name", Map.of());
-    }
-
-    /// Daily qfq candle (`stock_zh_a_hist_tx`).
+    /// 拉取全市场 A 股代码与简称列表（akshare `stock_info_a_code_name`）。
     ///
-    /// <p>Tencent source is used instead of Eastmoney (`stock_zh_a_hist_em`), because Eastmoney
-    /// rate-limits the whole IP after a few hundred calls, which blocks a full-market sync.</p>
-    public List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate) {
-        final Map<String, Object> query = new LinkedHashMap<>();
-        query.put("symbol", SyncConstants.marketPrefix(code) + code);
-        query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("adjust", "qfq");
-        return getArray("stock_zh_a_hist_tx", query);
-    }
-
-    /// Company profile (`stock_profile_cninfo`).
-    public List<Map<String, Object>> companyProfile(String code) {
-        return getArray("stock_profile_cninfo", Map.of("symbol", code));
-    }
-
-    /// IPO issue info (`stock_ipo_info`, Sina). Returns `item` / `value` rows.
-    public List<Map<String, Object>> stockIpoInfo(String code) {
-        return getArray("stock_ipo_info", Map.of("symbol", code));
-    }
-
-    /// Main business introduction (`stock_zyjs_ths`).
-    public List<Map<String, Object>> mainBusiness(String code) {
-        return getArray("stock_zyjs_ths", Map.of("symbol", code));
-    }
-
-    /// Main business segment (`stock_zygc_em`).
-    public List<Map<String, Object>> businessSegment(String code) {
-        return getArray("stock_zygc_em", Map.of("symbol", SyncConstants.marketPrefix(code) + code));
-    }
-
-    /// Main stock holders (`stock_main_stock_holder`).
-    public List<Map<String, Object>> mainHolders(String code) {
-        return getArray("stock_main_stock_holder", Map.of("symbol", code));
-    }
-
-    /// Controlling holder statistics (`stock_hold_control_cninfo`).
+    /// **功能**：一次请求返回沪深京全部 A 股，是整条同步流水线的入口数据。
     ///
-    /// <p>The interface is **market wide**: `category` is one of
-    /// `单独控制` / `实际控制人` / `一致行动人` / `家族控制` / `全部`, and every row carries
-    /// its own `证券代码`. Call it once per run and group rows by code.</p>
-    public List<Map<String, Object>> controlHolders(String category) {
-        return getArray("stock_hold_control_cninfo", Map.of("symbol", category));
-    }
-
-    /// Announcement metadata (`stock_zh_a_disclosure_report_cninfo`).
+    /// **注意事项**：
+    /// - 该调用返回约五千行，只应在每轮同步开始时调用一次，不要放进按股票循环内；
+    /// - 行内至少包含代码与简称，但列名可能是 `code` / `股票代码` / `证券代码`，
+    ///   读取时请使用 `AkToolsRowReader.str(row, "code", "股票代码", "证券代码")` 容错。
     ///
-    /// The upstream caps a single query at roughly 3000 rows and silently drops the oldest
-    /// records, so a saturated date window is split in half and queried again.
-    public List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate) {
-        final List<Map<String, Object>> rows = new ArrayList<>();
-        collectAnnouncements(code, startDate, endDate, rows);
-        return rows;
-    }
+    /// @return 股票行列表，永不为 `null`；上游返回空数组时为空列表
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> stockList();
 
-    private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
-                                      List<Map<String, Object>> rows) {
-        final Map<String, Object> query = new LinkedHashMap<>();
-        query.put("symbol", code);
-        query.put("market", "沪深京");
-        query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        final List<Map<String, Object>> window = getArray("stock_zh_a_disclosure_report_cninfo", query);
-        final long days = ChronoUnit.DAYS.between(startDate, endDate);
-        if (window.size() >= ANNOUNCEMENT_WINDOW_LIMIT && days > 0L) {
-            final LocalDate middle = startDate.plusDays(days / 2);
-            collectAnnouncements(code, startDate, middle, rows);
-            collectAnnouncements(code, middle.plusDays(1), endDate, rows);
-        } else {
-            rows.addAll(window);
-        }
-    }
+    /// 拉取单只股票的日线前复权行情（akshare `stock_zh_a_hist_tx`）。
+    ///
+    /// **功能**：按闭区间 `[startDate, endDate]` 返回腾讯源的日 K 数据，字段包含日期、开盘、
+    /// 最高、最低、收盘、成交量、成交额等，供增量行情同步使用。
+    ///
+    /// **注意事项**：
+    /// - `code` 传 6 位纯数字代码，市场前缀由 `SyncConstants.marketPrefix` 自动补齐；
+    ///   无法识别的代码会在发起请求前抛 `IllegalArgumentException`，不会落到 `AkToolsException`；
+    /// - 之所以用腾讯源而不是东财 `stock_zh_a_hist_em`：东财在数百次调用后会按 IP 限流，
+    ///   全市场同步会被直接阻断；
+    /// - 起始日晚于结束日时上游返回空数组，不视为错误。
+    ///
+    /// @param code 6 位 A 股代码，不含市场前缀
+    /// @param startDate 区间起始日（含）
+    /// @param endDate 区间结束日（含）
+    /// @return 日线行列表，按上游顺序返回，可能为空但永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate);
+
+    /// 拉取单只股票的公司概况（akshare `stock_profile_cninfo`）。
+    ///
+    /// **功能**：返回公司名称、英文名称、曾用名、法人代表、注册资本、成立日期、上市日期、
+    /// 官网、邮箱、电话、注册地址、办公地址、主营业务、经营范围等字段。
+    ///
+    /// **注意事项**：
+    /// - 上游通常只返回一行；无数据时返回空列表，而不是抛异常；
+    /// - 日期字段是字符串，需要转换时用 `AkToolsRowReader.date(row, "成立日期")`；
+    /// - 列名与 akshare 版本相关，取值时请给出多个候选列名。
+    ///
+    /// @param code 6 位 A 股代码，不含市场前缀（该接口直接使用原始代码）
+    /// @return 公司概况行，通常为 0 或 1 行，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> companyProfile(String code);
+
+    /// 拉取单只股票的 IPO 发行信息（akshare `stock_ipo_info`，新浪源）。
+    ///
+    /// **功能**：返回 `item` / `value` 两列的键值行，例如发行价、发行日期、发行数量等。
+    ///
+    /// **注意事项**：
+    /// - 该接口返回的是键值对而非固定列，调用方需按 `item` 名称筛选后再读取 `value`；
+    /// - `value` 是字符串，数值转换请使用 `AkToolsRowReader.decimal`；
+    /// - 未上市或数据缺失的股票返回空，不会抛异常。
+    ///
+    /// @param code 6 位 A 股代码
+    /// @return `item` / `value` 行列表，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> stockIpoInfo(String code);
+
+    /// 拉取单只股票的主营业务介绍（akshare `stock_zyjs_ths`）。
+    ///
+    /// **功能**：返回主营业务、产品类型、产品名称、经营范围等文本字段，供
+    /// `stock_business` 落库。
+    ///
+    /// **注意事项**：
+    /// - 同花顺源对部分股票没有数据，此时返回空列表；
+    /// - 返回的是介绍文本，不包含按报告期拆分的收入构成（那属于 `businessSegment`）。
+    ///
+    /// @param code 6 位 A 股代码
+    /// @return 主营业务行列表，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> mainBusiness(String code);
+
+    /// 拉取单只股票的主营业务构成（akshare `stock_zygc_em`）。
+    ///
+    /// **功能**：按报告期返回主营构成明细，包含分类类型、主营收入、收入比例、主营成本、
+    /// 成本比例、主营利润、利润比例、毛利率等字段，供 `stock_business_segment` 落库。
+    ///
+    /// **注意事项**：
+    /// - `code` 传 6 位纯数字代码，市场前缀由 `SyncConstants.marketPrefix` 自动补齐，
+    ///   无法识别的代码在请求前抛 `IllegalArgumentException`；
+    /// - 同一报告期会返回多行（按产品 / 地区 / 行业分类），落库前需按业务主键去重；
+    /// - 比例字段是百分数文本，`AkToolsRowReader.decimal` 会去掉 `%` 后按原值返回，不会除以 100。
+    ///
+    /// @param code 6 位 A 股代码，不含市场前缀
+    /// @return 主营构成行列表，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> businessSegment(String code);
+
+    /// 拉取单只股票的主要股东（akshare `stock_main_stock_holder`）。
+    ///
+    /// **功能**：按报告期返回股东名称、持股数量、持股比例、股本性质等字段。
+    ///
+    /// **注意事项**：
+    /// - 股东名称为空或为占位符的行应在落库前跳过，`AkToolsRowReader.str` 对占位值返回 `null`；
+    /// - 持股数量单位随上游而定，落库前需按业务约定统一（例如转换为万股）。
+    ///
+    /// @param code 6 位 A 股代码
+    /// @return 主要股东行列表，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> mainHolders(String code);
+
+    /// 拉取全市场控股股东统计（akshare `stock_hold_control_cninfo`）。
+    ///
+    /// **功能**：按控制类型一次性返回全市场数据，每行自带证券代码，供按代码分组后落库。
+    ///
+    /// **注意事项**：
+    /// - 该接口是**全市场**接口，不是按股票查询：每轮同步只应调用一次，再按 `证券代码`
+    ///   分组，不要放进按股票循环；
+    /// - `category` 只接受 `单独控制` / `实际控制人` / `一致行动人` / `家族控制` / `全部`；
+    /// - `category` 不能为 `null`（内部用 `Map.of` 构造参数，`null` 会抛
+    ///   `NullPointerException`）。
+    ///
+    /// @param category 控制类型，必须是上游支持的固定取值
+    /// @return 全市场控股股东行，行内 `证券代码` 标识所属股票
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> controlHolders(String category);
+
+    /// 拉取单只股票的公告元数据（akshare `stock_zh_a_disclosure_report_cninfo`，巨潮源）。
+    ///
+    /// **功能**：按闭区间 `[startDate, endDate]` 返回公告标题、公告时间、公告链接、公告类型
+    /// 等字段；当窗口结果达到 2500 行时判定为饱和，自动把窗口二分后递归查询，最后合并返回。
+    ///
+    /// **注意事项**：
+    /// - 巨潮单次查询上限约 3000 行并会静默丢弃更早的记录，所以必须拆分窗口，否则会漏数据；
+    /// - 二分到单日仍然饱和时无法继续拆分，该日数据可能被截断；
+    /// - 递归只按日期拆分，不对结果去重或排序；
+    /// - `code` 传 6 位纯数字代码，使用原始代码，不加市场前缀。
+    ///
+    /// @param code      6 位 A 股代码
+    /// @param startDate 区间起始日（含）
+    /// @param endDate   区间结束日（含）
+    /// @return 合并后的公告行，永不为 `null`
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate);
 
     /*################################## transport ##################################*/
 
-    /// Execute a GET request and parse the response as a JSON array of objects.
-    public List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
-        semaphore.acquireUninterruptibly();
-        try {
-            final String url = buildUrl(apiName, query);
-            final HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(properties.readTimeout)
-                    .header("Accept", "application/json")
-                    .GET()
-                    .build();
-            return fetchArray(apiName, url, request);
-        } finally {
-            semaphore.release();
-        }
-    }
-
-    /// Sends one request, retrying transient upstream failures with exponential backoff.
+    /// 执行一次原始 GET 请求，把响应解析为扁平对象数组。
     ///
-    /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
-    /// is usually momentary; without retries a full-market pass loses most stocks.
-    private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
-        List<Map<String, Object>> rows = null;
-        String lastError = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS && rows == null; attempt++) {
-            throttle();
-            try {
-                final HttpResponse<String> response = httpClient.send(request,
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                final int status = response.statusCode();
-                if (status / 100 == 2) {
-                    rows = parseArray(apiName, response.body());
-                } else if (status >= 500 || status == 429) {
-                    lastError = "HTTP " + status + ": " + truncate(response.body());
-                    backoff(attempt, lastError);
-                } else {
-                    throw new AkToolsException(String.format("AKTools %s returned HTTP %s: %s",
-                            apiName, status, truncate(response.body())));
-                }
-            } catch (IOException e) {
-                lastError = "request failed: " + e.getMessage();
-                backoff(attempt, lastError);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new AkToolsException("AKTools request interrupted: " + url, e);
-            }
-        }
-        if (rows == null) {
-            throw new AkToolsException(String.format("AKTools %s failed after %d attempts: %s (%s)",
-                    apiName, MAX_ATTEMPTS, lastError, url));
-        }
-        return rows;
-    }
-
-    /// Parses one response body into flat rows.
-    private List<Map<String, Object>> parseArray(String apiName, String body) {
-        final List<Map<String, Object>> rows;
-        if (body == null || body.isBlank()) {
-            rows = List.of();
-        } else {
-            final JsonNode node;
-            try {
-                node = objectMapper.readTree(body);
-            } catch (IOException e) {
-                throw new AkToolsException("AKTools returned non-JSON payload for " + apiName, e);
-            }
-            if (!node.isArray()) {
-                throw new AkToolsException(String.format("AKTools %s returned non-array payload: %s",
-                        apiName, truncate(body)));
-            }
-            final List<Map<String, Object>> parsed = objectMapper.convertValue(node,
-                    new TypeReference<List<Map<String, Object>>>() {
-                    });
-            rows = parsed == null ? List.of() : parsed;
-        }
-        return rows;
-    }
-
-    /// Sleeps before the next attempt; the last attempt returns immediately.
-    private static void backoff(int attempt, String reason) {
-        if (attempt >= MAX_ATTEMPTS) {
-            return;
-        }
-        final long delay = RETRY_BASE_MILLIS << (attempt - 1);
-        LOG.warn("AKTools request failed (attempt {}/{}): {}, retrying in {} ms",
-                attempt, MAX_ATTEMPTS, reason, delay);
-        try {
-            Thread.sleep(delay);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private void throttle() {
-        final long interval = properties.requestIntervalMs;
-        if (interval <= 0L) {
-            return;
-        }
-        final long last = lastRequestMillis.get();
-        final long now = System.currentTimeMillis();
-        final long wait = last + interval - now;
-        if (wait > 0L) {
-            try {
-                Thread.sleep(wait);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        lastRequestMillis.set(System.currentTimeMillis());
-    }
-
-    private String buildUrl(String apiName, Map<String, Object> query) {
-        final StringBuilder url = new StringBuilder(properties.baseUrl);
-        if (!properties.baseUrl.endsWith("/")) {
-            url.append('/');
-        }
-        url.append(apiName);
-        if (query != null && !query.isEmpty()) {
-            char sep = '?';
-            for (Map.Entry<String, Object> entry : query.entrySet()) {
-                final Object value = entry.getValue();
-                if (value == null) {
-                    continue;
-                }
-                url.append(sep)
-                        .append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8))
-                        .append('=')
-                        .append(URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8));
-                sep = '&';
-            }
-        }
-        return url.toString();
-    }
-
-    private static String truncate(String text) {
-        if (text == null) {
-            return "";
-        }
-        final String result;
-        if (text.length() <= 500) {
-            result = text;
-        } else {
-            result = text.substring(0, 500) + "...";
-        }
-        return result;
-    }
-
-    /*################################## tolerant readers ##################################*/
-
-    /// Read the first non-blank string value among the given column names.
-    public static String str(Map<String, Object> row, String... names) {
-        for (String name : names) {
-            final Object value = row.get(name);
-            if (value == null) {
-                continue;
-            }
-            final String text = String.valueOf(value).trim();
-            if (!text.isEmpty() && !"None".equalsIgnoreCase(text) && !"-".equals(text) && !"--".equals(text)) {
-                return text;
-            }
-        }
-        return null;
-    }
-
-    /// Read a decimal value, stripping thousands separators, percent signs and currency units.
-    public static BigDecimal decimal(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
-        if (text == null) {
-            return null;
-        }
-        final String cleaned = text.replace(",", "")
-                .replace("%", "")
-                .replace("元", "")
-                .replace("股", "")
-                .replace("万元", "0000")
-                .trim();
-        try {
-            return new BigDecimal(cleaned);
-        } catch (NumberFormatException e) {
-            LOG.debug("cannot parse decimal '{}'", text);
-            return null;
-        }
-    }
-
-    /// Read a `LocalDate` value from `yyyy-MM-dd` or `yyyyMMdd`.
-    public static LocalDate date(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
-        if (text == null) {
-            return null;
-        }
-        final String normalized;
-        if (text.length() >= 10) {
-            normalized = text.substring(0, 10);
-        } else {
-            normalized = text;
-        }
-        try {
-            if (normalized.length() == 8 && normalized.chars().allMatch(Character::isDigit)) {
-                return LocalDate.parse(normalized, DateTimeFormatter.BASIC_ISO_DATE);
-            }
-            return LocalDate.parse(normalized.replace('/', '-'), DATE_FMT);
-        } catch (RuntimeException e) {
-            LOG.debug("cannot parse date '{}'", text);
-            return null;
-        }
-    }
-
-    /// Read a `LocalDateTime` value, keeping minute precision when available.
-    public static LocalDateTime dateTime(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
-        if (text == null) {
-            return null;
-        }
-        final String normalized = text.replace('/', '-').trim();
-        final List<DateTimeFormatter> formatters = new ArrayList<>(4);
-        formatters.add(DATE_TIME_FMT);
-        formatters.add(DATE_TIME_MINUTE_FMT);
-        for (DateTimeFormatter formatter : formatters) {
-            try {
-                return LocalDateTime.parse(normalized, formatter);
-            } catch (RuntimeException ignored) {
-                // try next
-            }
-        }
-        try {
-            final String dayPart;
-            if (normalized.length() >= 10) {
-                dayPart = normalized.substring(0, 10);
-            } else {
-                dayPart = normalized;
-            }
-            return LocalDate.parse(dayPart, DATE_FMT).atStartOfDay();
-        } catch (RuntimeException e) {
-            LOG.debug("cannot parse date-time '{}'", text);
-            return null;
-        }
-    }
-
-    /// Exception thrown when AKTools is unreachable or returns an unexpected payload.
-    public static class AkToolsException extends IllegalStateException {
-
-        public AkToolsException(String message) {
-            super(message);
-        }
-
-        public AkToolsException(String message, Throwable cause) {
-            super(message, cause);
-        }
-
-    }
+    /// **功能**：本接口所有业务方法的公共底座，也用于接入尚未封装的新 akshare 接口。
+    ///
+    /// **注意事项**：
+    /// - `apiName` 是相对路径（如 `stock_info_a_code_name`），不要包含 `/api/public` 前缀；
+    /// - `query` 允许为 `null` 或空 Map，表示无查询参数；键和值都会按 UTF-8 做 URL 编码，
+    ///   值为 `null` 的参数会被跳过；
+    /// - 响应体为空白时按空列表处理；非 JSON 或非数组载荷会抛 `AkToolsException`；
+    /// - 本方法受并发限流与重试策略约束，重试语义见类文档。
+    ///
+    /// @param apiName akshare 接口名（相对路径）
+    /// @param query 查询参数，可为 `null`
+    /// @return 解析后的行列表，永不为 `null`
+    /// @throws AkToolsException 上游返回不可重试状态码、重试耗尽或载荷无法解析时抛出
+    List<Map<String, Object>> getArray(String apiName, Map<String, Object> query);
 
 }

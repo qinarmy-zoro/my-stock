@@ -8,10 +8,7 @@ import io.zoro.stock.domain.*;
 import io.zoro.stock.service.StockSyncService;
 import io.zoro.stock.service.SyncPipelineService;
 import io.zoro.stock.service.SyncSummary;
-import io.zoro.stock.support.AkToolsClient;
-import io.zoro.stock.support.AkToolsProperties;
-import io.zoro.stock.support.StockSyncProperties;
-import io.zoro.stock.support.SyncConstants;
+import io.zoro.stock.support.*;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -397,8 +394,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
             final List<Stock> toInsert = new ArrayList<>();
             for (Map<String, Object> row : rows) {
-                final String code = AkToolsClient.str(row, "code", "股票代码", "证券代码", "代码");
-                final String name = AkToolsClient.str(row, "name", "股票简称", "证券简称", "名称");
+                final String code = AkToolsRowReader.str(row, "code", "股票代码", "证券代码", "代码");
+                final String name = AkToolsRowReader.str(row, "name", "股票简称", "证券简称", "名称");
                 if (code == null || name == null || code.length() < 5) {
                     continue;
                 }
@@ -501,26 +498,26 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 return;
             }
             final Map<String, Object> row = rows.getFirst();
-            final String industryName = AkToolsClient.str(row, "所属行业", "行业", "所属行业板块");
+            final String industryName = AkToolsRowReader.str(row, "所属行业", "行业", "所属行业板块");
             final StockCompany company = new StockCompany();
             company.stockId = stock.id;
-            company.fullName = AkToolsClient.str(row, "公司名称", "公司全称");
-            company.englishName = AkToolsClient.str(row, "英文名称");
-            company.usedName = AkToolsClient.str(row, "曾用简称", "曾用名");
-            company.legalRepresentative = AkToolsClient.str(row, "法人代表", "法定代表人");
-            company.registeredCapital = AkToolsClient.str(row, "注册资金", "注册资本");
-            company.establishmentDate = AkToolsClient.date(row, "成立日期");
-            company.listingDate = AkToolsClient.date(row, "上市日期");
-            company.website = AkToolsClient.str(row, "官方网站", "公司网址");
-            company.email = AkToolsClient.str(row, "电子邮箱", "邮箱");
-            company.phone = AkToolsClient.str(row, "联系电话", "电话");
-            company.fax = AkToolsClient.str(row, "传真");
-            company.registeredAddress = AkToolsClient.str(row, "注册地址");
-            company.officeAddress = AkToolsClient.str(row, "办公地址");
-            company.postalCode = AkToolsClient.str(row, "邮政编码");
-            company.mainBusiness = AkToolsClient.str(row, "主营业务");
-            company.businessScope = AkToolsClient.str(row, "经营范围");
-            company.companyIntro = AkToolsClient.str(row, "机构简介", "公司简介");
+            company.fullName = AkToolsRowReader.str(row, "公司名称", "公司全称");
+            company.englishName = AkToolsRowReader.str(row, "英文名称");
+            company.usedName = AkToolsRowReader.str(row, "曾用简称", "曾用名");
+            company.legalRepresentative = AkToolsRowReader.str(row, "法人代表", "法定代表人");
+            company.registeredCapital = AkToolsRowReader.str(row, "注册资金", "注册资本");
+            company.establishmentDate = AkToolsRowReader.date(row, "成立日期");
+            company.listingDate = AkToolsRowReader.date(row, "上市日期");
+            company.website = AkToolsRowReader.str(row, "官方网站", "公司网址");
+            company.email = AkToolsRowReader.str(row, "电子邮箱", "邮箱");
+            company.phone = AkToolsRowReader.str(row, "联系电话", "电话");
+            company.fax = AkToolsRowReader.str(row, "传真");
+            company.registeredAddress = AkToolsRowReader.str(row, "注册地址");
+            company.officeAddress = AkToolsRowReader.str(row, "办公地址");
+            company.postalCode = AkToolsRowReader.str(row, "邮政编码");
+            company.mainBusiness = AkToolsRowReader.str(row, "主营业务");
+            company.businessScope = AkToolsRowReader.str(row, "经营范围");
+            company.companyIntro = AkToolsRowReader.str(row, "机构简介", "公司简介");
             company.source = "CNINFO";
 
             final Long industryId;
@@ -583,14 +580,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             final List<Map<String, Object>> rows = this.akToolsClient.stockIpoInfo(stock.code);
             Map<String, Object> priceRow = null;
             for (Map<String, Object> row : rows) {
-                final String item = AkToolsClient.str(row, "item", "项目");
+                final String item = AkToolsRowReader.str(row, "item", "项目");
                 if (item != null && item.startsWith("发行价")) {
                     priceRow = row;
                     break;
                 }
             }
             final BigDecimal issuePrice;
-            issuePrice = priceRow == null ? null : AkToolsClient.decimal(priceRow, "value", "值");
+            issuePrice = priceRow == null ? null : AkToolsRowReader.decimal(priceRow, "value", "值");
             if (issuePrice == null) {
                 return;
             }
@@ -625,7 +622,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             }
             final List<StockCandle> candles = new ArrayList<>(rows.size());
             for (Map<String, Object> row : rows) {
-                final LocalDate tradeDate = AkToolsClient.date(row, "日期", "交易日期", "date");
+                final LocalDate tradeDate = AkToolsRowReader.date(row, "日期", "交易日期", "date");
                 if (tradeDate == null) {
                     continue;
                 }
@@ -633,16 +630,16 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 candle.stockId = stock.id;
                 candle.tradeDate = tradeDate;
                 candle.adjustType = AdjustType.QFQ;
-                candle.open = AkToolsClient.decimal(row, "开盘", "开盘价", "open");
-                candle.high = AkToolsClient.decimal(row, "最高", "最高价", "high");
-                candle.low = AkToolsClient.decimal(row, "最低", "最低价", "low");
-                candle.close = AkToolsClient.decimal(row, "收盘", "收盘价", "close");
-                candle.prevClose = AkToolsClient.decimal(row, "昨收", "昨日收盘");
-                candle.volume = AkToolsClient.decimal(row, "成交量", "volume");
-                candle.amount = AkToolsClient.decimal(row, "成交额", "amount");
-                candle.amplitude = AkToolsClient.decimal(row, "振幅");
-                candle.chgPct = AkToolsClient.decimal(row, "涨跌幅");
-                candle.changeAmount = AkToolsClient.decimal(row, "涨跌额");
+                candle.open = AkToolsRowReader.decimal(row, "开盘", "开盘价", "open");
+                candle.high = AkToolsRowReader.decimal(row, "最高", "最高价", "high");
+                candle.low = AkToolsRowReader.decimal(row, "最低", "最低价", "low");
+                candle.close = AkToolsRowReader.decimal(row, "收盘", "收盘价", "close");
+                candle.prevClose = AkToolsRowReader.decimal(row, "昨收", "昨日收盘");
+                candle.volume = AkToolsRowReader.decimal(row, "成交量", "volume");
+                candle.amount = AkToolsRowReader.decimal(row, "成交额", "amount");
+                candle.amplitude = AkToolsRowReader.decimal(row, "振幅");
+                candle.chgPct = AkToolsRowReader.decimal(row, "涨跌幅");
+                candle.changeAmount = AkToolsRowReader.decimal(row, "涨跌额");
                 candle.turnoverRate = normalizeTurnover(row);
                 candles.add(candle);
             }
@@ -693,7 +690,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// `turnover_rate` is always a percentage.</p>
     private static BigDecimal normalizeTurnover(Map<String, Object> row) {
         final BigDecimal value;
-        value = AkToolsClient.decimal(row, "换手率", "turnover");
+        value = AkToolsRowReader.decimal(row, "换手率", "turnover");
         final BigDecimal result;
         if (value == null) {
             result = null;
@@ -723,10 +720,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     final Map<String, Object> row = introRows.get(0);
                     final StockBusiness business = new StockBusiness();
                     business.stockId = stock.id;
-                    business.mainBusiness = AkToolsClient.str(row, "主营业务", "主营介绍");
-                    business.productType = AkToolsClient.str(row, "产品类型");
-                    business.productName = AkToolsClient.str(row, "产品名称");
-                    business.businessScope = AkToolsClient.str(row, "经营范围");
+                    business.mainBusiness = AkToolsRowReader.str(row, "主营业务", "主营介绍");
+                    business.productType = AkToolsRowReader.str(row, "产品类型");
+                    business.productName = AkToolsRowReader.str(row, "产品名称");
+                    business.businessScope = AkToolsRowReader.str(row, "经营范围");
                     business.source = "THS";
                     this.businessDao.save(business);
                 }
@@ -735,14 +732,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     final Set<String> keys = this.segmentDao.querySegmentKeys(stock.id);
                     final List<StockBusinessSegment> toSave = new ArrayList<>();
                     for (Map<String, Object> row : segmentRows) {
-                        final LocalDate reportDate = AkToolsClient.date(row, "报告日期", "报告期");
-                        final String segmentName = AkToolsClient.str(row, "主营构成", "构成", "分项");
+                        final LocalDate reportDate = AkToolsRowReader.date(row, "报告日期", "报告期");
+                        final String segmentName = AkToolsRowReader.str(row, "主营构成", "构成", "分项");
                         if (reportDate == null || segmentName == null) {
                             continue;
                         }
                         // `stock_zygc_em` carries the category in `分类类型` (e.g. 按地区分类);
                         // `分类` / `分类方式` are older column names kept as fallbacks.
-                        final String category = AkToolsClient.str(row, "分类类型", "分类", "分类方式");
+                        final String category = AkToolsRowReader.str(row, "分类类型", "分类", "分类方式");
                         final SegmentType type = category != null
                                 && (category.contains("地区") || category.contains("区域"))
                                 ? SegmentType.REGION : SegmentType.PRODUCT;
@@ -755,13 +752,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                         segment.reportDate = reportDate;
                         segment.segmentType = type;
                         segment.segmentName = segmentName;
-                        segment.revenue = AkToolsClient.decimal(row, "主营收入", "营业收入");
-                        segment.revenueRatio = AkToolsClient.decimal(row, "收入比例");
-                        segment.cost = AkToolsClient.decimal(row, "主营成本", "营业成本");
-                        segment.costRatio = AkToolsClient.decimal(row, "成本比例");
-                        segment.profit = AkToolsClient.decimal(row, "主营利润");
-                        segment.profitRatio = AkToolsClient.decimal(row, "利润比例");
-                        segment.grossMargin = AkToolsClient.decimal(row, "毛利率");
+                        segment.revenue = AkToolsRowReader.decimal(row, "主营收入", "营业收入");
+                        segment.revenueRatio = AkToolsRowReader.decimal(row, "收入比例");
+                        segment.cost = AkToolsRowReader.decimal(row, "主营成本", "营业成本");
+                        segment.costRatio = AkToolsRowReader.decimal(row, "成本比例");
+                        segment.profit = AkToolsRowReader.decimal(row, "主营利润");
+                        segment.profitRatio = AkToolsRowReader.decimal(row, "利润比例");
+                        segment.grossMargin = AkToolsRowReader.decimal(row, "毛利率");
                         segment.source = "EM";
                         toSave.add(segment);
                         keys.add(segmentKey);
@@ -810,13 +807,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
                 int rank = 0;
                 for (Map<String, Object> row : mainRows) {
-                    final String name = AkToolsClient.str(row, "股东名称", "持有人名称");
+                    final String name = AkToolsRowReader.str(row, "股东名称", "持有人名称");
                     if (name == null) {
                         continue;
                     }
                     rank++;
                     final Long partyId = ensureParty(name, partyIds, stocksByName);
-                    final LocalDate reportDate = defaultDate(AkToolsClient.date(row, "截至日期", "报告期", "报告日期"));
+                    final LocalDate reportDate = defaultDate(AkToolsRowReader.date(row, "截至日期", "报告期", "报告日期"));
                     final String holdingKey = StockCapitalHoldingDao.holdingKey(partyId, HoldingType.TOP10, reportDate);
                     if (keys.contains(holdingKey)) {
                         continue;
@@ -826,9 +823,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     holding.capitalPartyId = partyId;
                     holding.holdingType = HoldingType.TOP10;
                     holding.rankNo = rank;
-                    holding.holdShares = AkToolsClient.decimal(row, "持股数量", "持股数");
-                    holding.holdRatio = AkToolsClient.decimal(row, "持股比例");
-                    holding.shareNature = AkToolsClient.str(row, "股本性质", "股份性质");
+                    holding.holdShares = AkToolsRowReader.decimal(row, "持股数量", "持股数");
+                    holding.holdRatio = AkToolsRowReader.decimal(row, "持股比例");
+                    holding.shareNature = AkToolsRowReader.str(row, "股本性质", "股份性质");
                     holding.reportDate = reportDate;
                     holding.source = "CNINFO";
                     toSave.add(holding);
@@ -836,13 +833,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 }
 
                 for (Map<String, Object> row : controlRows) {
-                    final String names = AkToolsClient.str(row, "实际控制人名称", "控股股东", "股东名称");
+                    final String names = AkToolsRowReader.str(row, "实际控制人名称", "控股股东", "股东名称");
                     if (names == null) {
                         continue;
                     }
-                    final LocalDate reportDate = defaultDate(AkToolsClient.date(row, "变动日期", "截至日期", "报告期"));
-                    final BigDecimal shares = tenThousandShares(AkToolsClient.decimal(row, "控股数量", "持股数量"));
-                    final BigDecimal ratio = AkToolsClient.decimal(row, "控股比例", "持股比例");
+                    final LocalDate reportDate = defaultDate(AkToolsRowReader.date(row, "变动日期", "截至日期", "报告期"));
+                    final BigDecimal shares = tenThousandShares(AkToolsRowReader.decimal(row, "控股数量", "持股数量"));
+                    final BigDecimal ratio = AkToolsRowReader.decimal(row, "控股比例", "持股比例");
                     for (String name : splitParties(names)) {
                         final Long partyId = ensureParty(name, partyIds, stocksByName);
                         final String holdingKey = StockCapitalHoldingDao.holdingKey(partyId, HoldingType.CONTROLLER, reportDate);
@@ -877,7 +874,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         try {
             final Map<String, List<Map<String, Object>>> rowsByCode = new HashMap<>();
             for (Map<String, Object> row : this.akToolsClient.controlHolders("实际控制人")) {
-                final String code = AkToolsClient.str(row, "证券代码", "股票代码");
+                final String code = AkToolsRowReader.str(row, "证券代码", "股票代码");
                 if (code != null) {
                     rowsByCode.computeIfAbsent(code, k -> new ArrayList<>()).add(row);
                 }
@@ -1011,8 +1008,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
             final Set<String> keys = this.announcementDao.queryAnnouncementKeys(stock.id);
             for (Map<String, Object> row : rows) {
-                final String title = AkToolsClient.str(row, "公告标题", "标题");
-                final LocalDateTime publishTime = AkToolsClient.dateTime(row, "公告时间", "发布日期", "公告日期");
+                final String title = AkToolsRowReader.str(row, "公告标题", "标题");
+                final LocalDateTime publishTime = AkToolsRowReader.dateTime(row, "公告时间", "发布日期", "公告日期");
                 if (title == null || publishTime == null) {
                     continue;
                 }
@@ -1020,12 +1017,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 if (keys.contains(announcementKey)) {
                     continue;
                 }
-                final String detailUrl = AkToolsClient.str(row, "公告链接", "公告网址", "链接", "pdf");
+                final String detailUrl = AkToolsRowReader.str(row, "公告链接", "公告网址", "链接", "pdf");
                 final String pdfUrl = resolvePdfUrl(detailUrl);
                 final StockAnnouncement announcement = new StockAnnouncement();
                 announcement.stockId = stock.id;
                 announcement.title = title;
-                announcement.noticeType = AkToolsClient.str(row, "公告类型", "类别");
+                announcement.noticeType = AkToolsRowReader.str(row, "公告类型", "类别");
                 announcement.publishTime = publishTime;
                 announcement.announcementKey = announcementKey;
                 announcement.source = "CNINFO";
@@ -1146,9 +1143,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final List<Map<String, Object>> rows = this.akToolsClient.stockList();
         String name = null;
         for (Map<String, Object> row : rows) {
-            final String rowCode = AkToolsClient.str(row, "code", "股票代码", "证券代码", "代码");
+            final String rowCode = AkToolsRowReader.str(row, "code", "股票代码", "证券代码", "代码");
             if (code.equals(rowCode)) {
-                name = AkToolsClient.str(row, "name", "股票简称", "证券简称", "名称");
+                name = AkToolsRowReader.str(row, "name", "股票简称", "证券简称", "名称");
                 break;
             }
         }
