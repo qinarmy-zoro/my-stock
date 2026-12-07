@@ -24,8 +24,9 @@ import java.util.Map;
 ///
 /// ## 注意事项
 /// - 本类只做读取与格式清洗，不校验业务含义，也不抛解析异常；
-/// - 所有方法都是无状态静态方法，可安全并发调用。
-public final class AkToolsRowReader {
+/// - 所有方法都是无状态静态方法，可安全并发调用；
+/// - `abstract` + private 构造器保证不可实例化、不可继承。
+public abstract class AkToolsRowReader {
 
     private static final Logger LOG = LoggerFactory.getLogger(AkToolsRowReader.class);
 

@@ -18,6 +18,8 @@ import java.util.Map;
 /// - 瞬时失败（HTTP 5xx、429、IO 异常）最多尝试 4 次（含首次），退避从 1 秒开始翻倍；
 ///   其余 4xx 立即失败。
 /// - 除限流状态外无共享可变数据，实例可被多个线程并发调用。
+/// - URL 拼装、限流、重试、JSON 解析等传输细节由实现类内部收口，不暴露在契约上；
+///   调用方只看到自己要用的业务方法。
 ///
 /// ## 示例
 /// ```java
@@ -172,24 +174,5 @@ public interface AkToolsClient {
     /// @return 合并后的公告行，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
     List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate);
-
-    /*################################## transport ##################################*/
-
-    /// 执行一次原始 GET 请求，把响应解析为扁平对象数组。
-    ///
-    /// **功能**：本接口所有业务方法的公共底座，也用于接入尚未封装的新 akshare 接口。
-    ///
-    /// **注意事项**：
-    /// - `apiName` 是相对路径（如 `stock_info_a_code_name`），不要包含 `/api/public` 前缀；
-    /// - `query` 允许为 `null` 或空 Map，表示无查询参数；键和值都会按 UTF-8 做 URL 编码，
-    ///   值为 `null` 的参数会被跳过；
-    /// - 响应体为空白时按空列表处理；非 JSON 或非数组载荷会抛 `AkToolsException`；
-    /// - 本方法受并发限流与重试策略约束，重试语义见类文档。
-    ///
-    /// @param apiName akshare 接口名（相对路径）
-    /// @param query 查询参数，可为 `null`
-    /// @return 解析后的行列表，永不为 `null`
-    /// @throws AkToolsException 上游返回不可重试状态码、重试耗尽或载荷无法解析时抛出
-    List<Map<String, Object>> getArray(String apiName, Map<String, Object> query);
 
 }

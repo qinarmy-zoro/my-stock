@@ -143,8 +143,15 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     /*################################## transport ##################################*/
 
-    @Override
-    public List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
+    /// 执行一次原始 GET 请求，把响应解析为扁平对象数组。
+    ///
+    /// 传输层实现细节，仅限本类内部使用：拼 URL、限流、重试、解析都在这里收口，
+    /// 不向接口契约暴露。
+    ///
+    /// @param apiName akshare 接口名（相对路径）
+    /// @param query   查询参数，可为 `null`
+    /// @return 解析后的行列表，永不为 `null`
+    private List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
         semaphore.acquireUninterruptibly();
         try {
             final String url = buildUrl(apiName, query);
