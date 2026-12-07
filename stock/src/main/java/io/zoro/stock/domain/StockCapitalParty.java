@@ -5,12 +5,12 @@ import io.army.generator.snowflake.Snowflake8Generator;
 
 /// Domain entity representing a **capital party** (资本方).
 ///
-/// <p>Maps to `stock_db.stock_capital_party` with a unique index on `name`.
+/// Maps to `stock_db.stock_capital_party` with a unique index on `name`.
 /// A capital party is a natural person, an institution or another listed company.
-/// The holding facts (shares, ratio, report date) live in {@link StockCapitalHolding}.</p>
+/// The holding facts (shares, ratio, report date) live in {@link StockCapitalHolding}.
 ///
-/// <p>When the party itself is a listed stock ({@link PartyType#LISTED_STOCK}), `stockId`
-/// points to its row in {@link Stock}; otherwise `stockId` stays `null`.</p>
+/// When the party itself is a listed stock ({@link PartyType#LISTED_STOCK}), `stockId`
+/// points to its row in {@link Stock}; otherwise `stockId` stays `null`.
 ///
 /// @see PartyType
 /// @see StockCapitalHolding

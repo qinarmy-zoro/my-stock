@@ -5,8 +5,8 @@ import io.army.generator.snowflake.Snowflake8Generator;
 
 /// Domain entity representing an **industry** (行业).
 ///
-/// <p>Maps to `stock_db.stock_industry`. Industry is modeled independently from {@link Stock}
-/// and {@link StockBoard}, so one industry can cover many stocks without duplicated text columns.</p>
+/// Maps to `stock_db.stock_industry`. Industry is modeled independently from {@link Stock}
+/// and {@link StockBoard}, so one industry can cover many stocks without duplicated text columns.
 ///
 /// @see Stock
 @Table(name = "stock_industry",

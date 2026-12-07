@@ -1,6 +1,7 @@
 package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.*;
+import io.zoro.stock.support.StockKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -30,7 +31,7 @@ public class StockCapitalHoldingDaoTests extends AbstractDaoTests {
         holding = newHolding(stock.id, party.id, HoldingType.TOP10, reportDate);
         dao.batchSave(List.of(holding));
         final Set<String> expected;
-        expected = Set.of(StockCapitalHoldingDao.holdingKey(party.id, HoldingType.TOP10, reportDate));
+        expected = Set.of(StockKeys.holdingKey(party.id, HoldingType.TOP10, reportDate));
         final Set<String> actual;
         actual = dao.queryHoldingKeys(stock.id);
         assertEquals(expected, actual, "queryHoldingKeys must return every saved holding");

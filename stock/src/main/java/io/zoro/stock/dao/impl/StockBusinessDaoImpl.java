@@ -11,6 +11,7 @@ import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockBusiness;
 import io.zoro.stock.domain.StockBusiness_;
 import io.zoro.stock.domain.Stock_;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -27,55 +28,65 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
     }
 
     @Override
-    public StockBusiness findBusiness(long stockId) {
-        final Select stmt = SQLs.query()
+    public @Nullable StockBusiness findBusiness(long stockId) {
+        final Select stmt;
+        stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockBusiness_.T)
                 .from(StockBusiness_.T, AS, "t")
                 .where(StockBusiness_.stockId.equal(SQLs::literal, stockId))
                 .asQuery();
+
         return session().queryOne(stmt, StockBusiness.class);
     }
 
     @Override
     public List<Stock> queryStocksWithBusinessData() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.exists(stockIdSubQuery()))
                 .orderBy(Stock_.id)
                 .asQuery();
+
         return session().queryObjectList(stmt, Stock::new);
     }
 
     @Override
     public List<Stock> queryStocksMissing() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.notExists(stockIdSubQuery()))
                 .orderBy(Stock_.id)
                 .asQuery();
+
         return session().queryObjectList(stmt, Stock::new);
     }
 
     @Override
     public long countCoveredStocks() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(count(SQLs.DISTINCT, StockBusiness_.stockId).as("cnt"))
                 .from(StockBusiness_.T, AS, "t")
                 .asQuery();
+
         return session().queryOneNonNull(stmt, Long.class);
     }
 
     @Override
     public List<String> querySampleMissingStockCodes(int limit) {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.code)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.notExists(stockIdSubQuery()))
                 .orderBy(Stock_.code)
                 .limit(limit)
                 .asQuery();
+
         return session().queryList(stmt, String.class);
     }
 
@@ -84,15 +95,15 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
         if (stockIds.isEmpty()) {
             return;
         }
+
         final Delete stmt;
         stmt = Postgres.singleDelete()
                 .deleteFrom(StockBusiness_.T, AS, "t")
                 .where(StockBusiness_.stockId.in(SQLs::rowParam, stockIds))
                 .asDelete();
+
         session().update(stmt);
     }
-
-
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {
@@ -102,6 +113,5 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
                 .where(StockBusiness_.stockId.equal(Stock_.id))
                 .asQuery();
     }
-
 
 }

@@ -16,7 +16,7 @@ import java.util.List;
 
 /// Spring configuration for the **Army synchronous session factory** and transaction infrastructure.
 ///
-/// <p>Registered beans:</p>
+/// Registered beans:
 /// - `FieldGeneratorFactory` — standalone Snowflake ID generator
 /// - `ArmySyncSessionFactoryBean` — scans `io.zoro.stock.domain`, schema `postgres.stock_db`
 /// - `ArmySyncLocalTransactionManager` — nested / pseudo transaction support
@@ -41,7 +41,9 @@ public class DataSourceConfiguration {
 
     @Bean
     public ArmySyncSessionFactoryBean stockSyncSessionFactory(DataSource dataSource) {
-        final ArmySyncSessionFactoryBean factoryBean = ArmySyncSessionFactoryBean.create();
+        final ArmySyncSessionFactoryBean factoryBean;
+        factoryBean = ArmySyncSessionFactoryBean.create();
+
         factoryBean
                 .setFactoryName("stock")
                 .setDataSource(dataSource)
@@ -54,7 +56,9 @@ public class DataSourceConfiguration {
 
     @Bean
     public ArmySyncLocalSessionTransactionManager stockSyncTransactionManager(SyncSessionFactory sessionFactory) {
-        final ArmySyncLocalSessionTransactionManager manager = ArmySyncLocalSessionTransactionManager.create(sessionFactory);
+        final ArmySyncLocalSessionTransactionManager manager;
+        manager = ArmySyncLocalSessionTransactionManager.create(sessionFactory);
+
         manager.setNestedTransactionAllowed(true);
         manager.setValidateExistingTransaction(true);
         manager.setValidateExistingTransactionForSupports(true);

@@ -42,7 +42,9 @@ public class StockSyncController {
 
     @PostMapping("/full")
     public ResponseEntity<Map<String, String>> full() {
-        final String taskId = this.stockSyncService.startFullSync();
+        final String taskId;
+        taskId = this.stockSyncService.startFullSync();
+
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("taskId", taskId));
     }
 
@@ -68,6 +70,7 @@ public class StockSyncController {
             @RequestParam(value = "days", defaultValue = "2") int days) {
         final String taskId;
         taskId = this.stockSyncService.startAnnouncementRepair(days);
+
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(Map.of("taskId", taskId, "days", String.valueOf(days)));
     }

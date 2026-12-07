@@ -9,6 +9,7 @@ import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCapitalHolding;
 import io.zoro.stock.domain.StockCapitalHolding_;
 import io.zoro.stock.domain.Stock_;
+import io.zoro.stock.support.StockKeys;
 import org.springframework.stereotype.Repository;
 
 import java.util.HashSet;
@@ -28,48 +29,61 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
 
     @Override
     public Set<String> queryHoldingKeys(long stockId) {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockCapitalHolding_.T)
                 .from(StockCapitalHolding_.T, AS, "t")
                 .where(StockCapitalHolding_.stockId.equal(SQLs::literal, stockId))
                 .asQuery();
-        final List<StockCapitalHolding> list = session().queryObjectList(stmt, StockCapitalHolding::new);
-        final Set<String> keys = new HashSet<>(list.size() * 2);
+
+        final List<StockCapitalHolding> list;
+        list = session().queryObjectList(stmt, StockCapitalHolding::new);
+
+        final Set<String> keys;
+        keys = new HashSet<>(list.size() * 2);
+
         for (StockCapitalHolding holding : list) {
-            keys.add(StockCapitalHoldingDao.holdingKey(holding.capitalPartyId, holding.holdingType, holding.reportDate));
-        }
+            keys.add(StockKeys.holdingKey(holding.capitalPartyId, holding.holdingType, holding.reportDate));
+        } // loop
+
         return keys;
     }
 
     @Override
     public List<Stock> queryStocksMissing() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.notExists(stockIdSubQuery()))
                 .orderBy(Stock_.id)
                 .asQuery();
+
         return session().queryObjectList(stmt, Stock::new);
     }
 
     @Override
     public long countCoveredStocks() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(count(SQLs.DISTINCT, StockCapitalHolding_.stockId).as("cnt"))
                 .from(StockCapitalHolding_.T, AS, "t")
                 .asQuery();
+
         return session().queryOneNonNull(stmt, Long.class);
     }
 
     @Override
     public List<String> querySampleMissingStockCodes(int limit) {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.code)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.notExists(stockIdSubQuery()))
                 .orderBy(Stock_.code)
                 .limit(limit)
                 .asQuery();
+
         return session().queryList(stmt, String.class);
     }
 

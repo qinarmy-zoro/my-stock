@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 主营构成分类。
 ///
-/// <p>对应 `stock_business_segment.segment_type` 列。</p>
+/// 对应 `stock_business_segment.segment_type` 列。
 public enum SegmentType {
 
     /// 按产品

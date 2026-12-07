@@ -22,9 +22,9 @@ import java.util.Map;
 
 /// Step 3 implementation: repair missing or mis-mapped fields.
 ///
-/// <p>One-time mapping corrections are guarded by a {@code FIELD_REPAIR} checkpoint so a restart
+/// One-time mapping corrections are guarded by a {@code FIELD_REPAIR} checkpoint so a restart
 /// never reapplies them (which would, for example, double-scale already-corrected turnover).
-/// Recurring gap checks run every startup to catch rows left incomplete by an interrupted run.</p>
+/// Recurring gap checks run every startup to catch rows left incomplete by an interrupted run.
 @Service("fieldRepairService")
 public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepairService {
 
@@ -49,12 +49,15 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
                                   StockBusinessSegmentDao segmentDao, StockSyncCheckpointDao checkpointDao,
                                   SyncPipelineService pipeline) {
         super(transactionTemplate);
+
         this.candleDao = candleDao;
         this.companyDao = companyDao;
         this.businessDao = businessDao;
         this.segmentDao = segmentDao;
+
         this.checkpointDao = checkpointDao;
         this.pipeline = pipeline;
+
     }
 
     @Override
@@ -65,15 +68,18 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
     @Override
     public void run(SyncSummary summary) {
         LOG.info("[step3] field repair start");
+
         if (!isRepairDone()) {
             runOneTimeMappingRepairs(summary);
         } else {
             LOG.info("[step3] one-time mapping repair already done, skip");
         }
+
         repairCandleGaps(summary);
         repairCompanyNullFields(summary);
         // Backfill the last two days of announcements and retry failed PDF transfers.
         this.pipeline.repairRecentAnnouncements(2);
+
         LOG.info("[step3] field repair done");
     }
 
@@ -86,15 +92,20 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         final long turnoverRows;
         turnoverRows = this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, false,
                 _ -> this.candleDao.rescaleCandleTurnoverRatio());
+
         repaired += turnoverRows;
+
         LOG.info("[step3] rescaled {} candle turnover rows from ratio to percent", turnoverRows);
 
         // 2) Business segments were all classified as PRODUCT before the 分类类型 mapping fix;
         //    delete and re-pull for stocks that already carry business data.
         final List<Stock> businessStocks;
         businessStocks = businessStocks();
+
         if (!businessStocks.isEmpty()) {
-            final List<Long> stockIds = stockIdsOf(businessStocks);
+            final List<Long> stockIds;
+            stockIds = stockIdsOf(businessStocks);
+
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
                 this.segmentDao.deleteByStocks(stockIds);
                 this.businessDao.deleteByStocks(stockIds);
@@ -111,28 +122,43 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         final StockSyncCheckpoint checkpoint;
         checkpoint = this.transactionTemplate.executeSingle(true,
                 _ -> this.checkpointDao.findCheckpoint(SyncTaskType.FIELD_REPAIR, ALL));
+
         return checkpoint != null && checkpoint.status == SyncStatus.DONE;
     }
 
     private void markRepairDone(long doneCount) {
-        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-            final StockSyncCheckpoint existing;
-            existing = this.checkpointDao.findCheckpoint(SyncTaskType.FIELD_REPAIR, ALL);
-            if (existing == null) {
-                final StockSyncCheckpoint checkpoint = new StockSyncCheckpoint();
-                checkpoint.taskType = SyncTaskType.FIELD_REPAIR;
-                checkpoint.targetKey = ALL;
-                checkpoint.status = SyncStatus.DONE;
-                checkpoint.startedTime = LocalDateTime.now();
-                checkpoint.finishedTime = LocalDateTime.now();
-                checkpoint.doneCount = doneCount;
-                this.checkpointDao.save(checkpoint);
-            } else {
-                this.checkpointDao.updateCheckpointField(existing.id, "status", SyncStatus.DONE);
-                this.checkpointDao.updateCheckpointField(existing.id, "doneCount", doneCount);
-                this.checkpointDao.updateCheckpointField(existing.id, "finishedTime", LocalDateTime.now());
-            }
-        });
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                _ -> upsertRepairCheckpoint(doneCount));
+    }
+
+    /// Create or update the FIELD_REPAIR checkpoint as DONE.
+    private void upsertRepairCheckpoint(long doneCount) {
+        final StockSyncCheckpoint existing;
+        existing = this.checkpointDao.findCheckpoint(SyncTaskType.FIELD_REPAIR, ALL);
+
+        if (existing != null) {
+            this.checkpointDao.updateCheckpointField(existing.id, "status", SyncStatus.DONE);
+            this.checkpointDao.updateCheckpointField(existing.id, "doneCount", doneCount);
+            this.checkpointDao.updateCheckpointField(existing.id, "finishedTime", LocalDateTime.now());
+
+            return;
+        }
+
+        final LocalDateTime now;
+        now = LocalDateTime.now();
+
+        final StockSyncCheckpoint checkpoint;
+        checkpoint = new StockSyncCheckpoint();
+
+        checkpoint.taskType = SyncTaskType.FIELD_REPAIR;
+        checkpoint.targetKey = ALL;
+        checkpoint.status = SyncStatus.DONE;
+        checkpoint.startedTime = now;
+
+        checkpoint.finishedTime = now;
+        checkpoint.doneCount = doneCount;
+
+        this.checkpointDao.save(checkpoint);
     }
 
     /*################################## recurring gap repair ##################################*/
@@ -141,11 +167,16 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         final List<Stock> gapStocks;
         gapStocks = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.candleDao.queryStocksWithCandleGap());
+
         if (gapStocks.isEmpty()) {
             return;
         }
+
         LOG.info("[step3] {} stocks have null derived fields on the latest candle, re-pulling", gapStocks.size());
-        final List<Long> stockIds = stockIdsOf(gapStocks);
+
+        final List<Long> stockIds;
+        stockIds = stockIdsOf(gapStocks);
+
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
                 _ -> this.candleDao.deleteByStocks(stockIds));
         summary.total += gapStocks.size();
@@ -156,11 +187,16 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         final List<Stock> companyStocks;
         companyStocks = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.companyDao.queryStocksWithCompanyNullFields());
+
         if (companyStocks.isEmpty()) {
             return;
         }
+
         LOG.info("[step3] {} stocks have null company key fields, re-pulling", companyStocks.size());
-        final List<Long> stockIds = stockIdsOf(companyStocks);
+
+        final List<Long> stockIds;
+        stockIds = stockIdsOf(companyStocks);
+
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
                 _ -> this.companyDao.deleteByStocks(stockIds));
         summary.total += companyStocks.size();
@@ -171,25 +207,36 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     /// Union of stocks already carrying a business intro or business segment row.
     private List<Stock> businessStocks() {
-        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true, _ -> {
-            final Map<Long, Stock> merged = new LinkedHashMap<>();
-            for (Stock stock : this.businessDao.queryStocksWithBusinessData()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            for (Stock stock : this.segmentDao.queryStocksWithSegments()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            final List<Stock> stocks;
-            stocks = new ArrayList<>(merged.values());
-            return stocks;
-        });
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> collectBusinessStocks());
+    }
+
+    /// Collect stocks carrying a business intro or business segment row.
+    private List<Stock> collectBusinessStocks() {
+        final Map<Long, Stock> merged;
+        merged = new LinkedHashMap<>();
+
+        for (Stock stock : this.businessDao.queryStocksWithBusinessData()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        for (Stock stock : this.segmentDao.queryStocksWithSegments()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        final List<Stock> stocks;
+        stocks = new ArrayList<>(merged.values());
+        return stocks;
     }
 
     private static List<Long> stockIdsOf(List<Stock> stocks) {
-        final List<Long> ids = new ArrayList<>(stocks.size());
+        final List<Long> ids;
+        ids = new ArrayList<>(stocks.size());
+
         for (Stock stock : stocks) {
             ids.add(stock.id);
-        }
+        } // loop
+
         return ids;
     }
 

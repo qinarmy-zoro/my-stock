@@ -23,6 +23,7 @@
         <postgresql.version>42.7.14</postgresql.version>
         <jackson.version>2.21.3</jackson.version>
         <minio.version>8.5.17</minio.version>
+        <jspecify.version>1.0.0</jspecify.version>
     </properties>
 
     <dependencyManagement>
@@ -35,6 +36,12 @@
                 <version>${spring.boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.jspecify</groupId>
+                <artifactId>jspecify</artifactId>
+                <version>${jspecify.version}</version>
             </dependency>
 
             <dependency>

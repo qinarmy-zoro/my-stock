@@ -5,11 +5,11 @@ import io.army.generator.snowflake.Snowflake8Generator;
 
 /// Domain entity representing a **listing board** (板块).
 ///
-/// <p>Maps to `stock_db.stock_board`. A board is the trading venue segment of an exchange,
-/// for example 沪市主板 / 科创板 / 深市主板 / 创业板 / 北交所.</p>
+/// Maps to `stock_db.stock_board`. A board is the trading venue segment of an exchange,
+/// for example 沪市主板 / 科创板 / 深市主板 / 创业板 / 北交所.
 ///
-/// <p>It is modeled separately instead of being a plain text column on {@link Stock}, so that
-/// board-level statistics can be done by `board_id`.</p>
+/// It is modeled separately instead of being a plain text column on {@link Stock}, so that
+/// board-level statistics can be done by `board_id`.
 ///
 /// @see Stock
 @Table(name = "stock_board",

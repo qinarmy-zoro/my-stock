@@ -2,15 +2,16 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /// Domain entity representing a **capital party holding relation**.
 ///
-/// <p>Maps to `stock_db.stock_capital_holding` with a unique composite index on
+/// Maps to `stock_db.stock_capital_holding` with a unique composite index on
 /// `(stock_id, capital_party_id, holding_type, report_date)`. It records *who holds how much*
-/// of which stock, while the party itself lives in {@link StockCapitalParty}.</p>
+/// of which stock, while the party itself lives in {@link StockCapitalParty}.
 ///
 /// @see StockCapitalParty
 /// @see HoldingType
@@ -43,10 +44,10 @@ public class StockCapitalHolding extends BaseDomain<StockCapitalHolding> {
     public BigDecimal holdShares;
 
     @Column(precision = 9, scale = 4, comment = "持股比例(%)")
-    public BigDecimal holdRatio;
+    public @Nullable BigDecimal holdRatio;
 
     @Column(precision = 50, comment = "股本性质")
-    public String shareNature;
+    public @Nullable String shareNature;
 
     @Column(notNull = true, updatable = false, defaultValue = "DATE '1970-01-01'", comment = "报告期")
     public LocalDate reportDate;

@@ -2,11 +2,12 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 /// Domain entity representing a **main business introduction** (one row per stock).
 ///
-/// <p>Maps to `stock_db.stock_business` with a unique index on `stock_id`.
-/// Source: AKShare `stock_zyjs_ths`.</p>
+/// Maps to `stock_db.stock_business` with a unique index on `stock_id`.
+/// Source: AKShare `stock_zyjs_ths`.
 ///
 /// @see Stock
 /// @see StockBusinessSegment
@@ -29,12 +30,12 @@ public class StockBusiness extends BaseDomain<StockBusiness> {
     public String productType;
 
     @Column(precision = 1000, comment = "产品名称")
-    public String productName;
+    public @Nullable String productName;
 
     @Column(comment = "经营范围")
-    public String businessScope;
+    public @Nullable String businessScope;
 
     @Column(precision = 30, defaultValue = "'THS'", comment = "数据来源")
-    public String source;
+    public @Nullable String source;
 
 }

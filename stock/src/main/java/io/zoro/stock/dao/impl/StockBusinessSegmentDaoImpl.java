@@ -11,6 +11,7 @@ import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockBusinessSegment;
 import io.zoro.stock.domain.StockBusinessSegment_;
 import io.zoro.stock.domain.Stock_;
+import io.zoro.stock.support.StockKeys;
 import org.springframework.stereotype.Repository;
 
 import java.util.HashSet;
@@ -29,27 +30,36 @@ public class StockBusinessSegmentDaoImpl extends ArmyBaseDao implements StockBus
 
     @Override
     public Set<String> querySegmentKeys(long stockId) {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockBusinessSegment_.T)
                 .from(StockBusinessSegment_.T, AS, "t")
                 .where(StockBusinessSegment_.stockId.equal(SQLs::literal, stockId))
                 .asQuery();
-        final List<StockBusinessSegment> list = session().queryObjectList(stmt, StockBusinessSegment::new);
-        final Set<String> keys = new HashSet<>(list.size() * 2);
+
+        final List<StockBusinessSegment> list;
+        list = session().queryObjectList(stmt, StockBusinessSegment::new);
+
+        final Set<String> keys;
+        keys = new HashSet<>(list.size() * 2);
+
         for (StockBusinessSegment segment : list) {
-            keys.add(StockBusinessSegmentDao.segmentKey(segment.reportDate, segment.segmentType, segment.segmentName));
-        }
+            keys.add(StockKeys.segmentKey(segment.reportDate, segment.segmentType, segment.segmentName));
+        } // loop
+
         return keys;
     }
 
     @Override
     public List<Stock> queryStocksWithSegments() {
-        final Select stmt = SQLs.query()
+        final Select stmt;
+        stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.name)
                 .from(Stock_.T, AS, "t")
                 .where(SQLs.exists(stockIdSubQuery()))
                 .orderBy(Stock_.id)
                 .asQuery();
+
         return session().queryObjectList(stmt, Stock::new);
     }
 
@@ -58,14 +68,15 @@ public class StockBusinessSegmentDaoImpl extends ArmyBaseDao implements StockBus
         if (stockIds.isEmpty()) {
             return;
         }
+
         final Delete stmt;
         stmt = Postgres.singleDelete()
                 .deleteFrom(StockBusinessSegment_.T, AS, "t")
                 .where(StockBusinessSegment_.stockId.in(SQLs::rowParam, stockIds))
                 .asDelete();
+
         session().update(stmt);
     }
-
 
     /// Correlated `stock_id` subquery used by coverage checks.
     private static SubQuery stockIdSubQuery() {

@@ -2,8 +2,8 @@ package io.zoro.stock.domain;
 
 /// 资本方主体类型。
 ///
-/// <p>对应 `stock_capital_party.party_type` 列。当类型为 {@link #LISTED_STOCK} 时，
-/// 该资本方自身也是上市公司，`stock_capital_party.stock_id` 必须回填。</p>
+/// 对应 `stock_capital_party.party_type` 列。当类型为 {@link #LISTED_STOCK} 时，
+/// 该资本方自身也是上市公司，`stock_capital_party.stock_id` 必须回填。
 public enum PartyType {
 
     /// 自然人

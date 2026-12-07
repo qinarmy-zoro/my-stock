@@ -1,5 +1,6 @@
 package io.zoro.stock.support;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -7,7 +8,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +36,9 @@ public abstract class AkToolsRowReader {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
+    private static final List<DateTimeFormatter> DATE_TIME_FORMATTERS =
+            List.of(DATE_TIME_FMT, DATE_TIME_MINUTE_FMT);
+
     private AkToolsRowReader() {
         throw new UnsupportedOperationException();
     }
@@ -50,18 +53,31 @@ public abstract class AkToolsRowReader {
     /// @param row   上游返回的单行数据
     /// @param names 候选列名，按优先级排列
     /// @return 第一个有效值，全部缺失时为 `null`
-    public static String str(Map<String, Object> row, String... names) {
+    public static @Nullable String str(Map<String, Object> row, String... names) {
+        String result;
+        result = null;
+
         for (String name : names) {
-            final Object value = row.get(name);
+            if (result != null) {
+                break;
+            }
+
+            final Object value;
+            value = row.get(name);
+
             if (value == null) {
                 continue;
             }
-            final String text = String.valueOf(value).trim();
+
+            final String text;
+            text = String.valueOf(value).trim();
+
             if (!text.isEmpty() && !"None".equalsIgnoreCase(text) && !"-".equals(text) && !"--".equals(text)) {
-                return text;
+                result = text;
             }
-        }
-        return null;
+        } // loop
+
+        return result;
     }
 
     /// 按候选列名读取 `BigDecimal` 值。
@@ -74,23 +90,32 @@ public abstract class AkToolsRowReader {
     /// @param row   上游返回的单行数据
     /// @param names 候选列名，按优先级排列
     /// @return 解析后的数值，缺失或无法解析时为 `null`
-    public static BigDecimal decimal(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
+    public static @Nullable BigDecimal decimal(Map<String, Object> row, String... names) {
+        final String text;
+        text = str(row, names);
+
         if (text == null) {
             return null;
         }
-        final String cleaned = text.replace(",", "")
+
+        final String cleaned;
+        cleaned = text.replace(",", "")
                 .replace("%", "")
                 .replace("元", "")
                 .replace("股", "")
                 .replace("万元", "0000")
                 .trim();
+
+        BigDecimal parsed;
+        parsed = null;
+
         try {
-            return new BigDecimal(cleaned);
+            parsed = new BigDecimal(cleaned);
         } catch (NumberFormatException e) {
             LOG.debug("cannot parse decimal '{}'", text);
-            return null;
         }
+
+        return parsed;
     }
 
     /// 按候选列名读取 `LocalDate` 值。
@@ -102,26 +127,35 @@ public abstract class AkToolsRowReader {
     /// @param row   上游返回的单行数据
     /// @param names 候选列名，按优先级排列
     /// @return 解析后的日期，缺失或无法解析时为 `null`
-    public static LocalDate date(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
+    public static @Nullable LocalDate date(Map<String, Object> row, String... names) {
+        final String text;
+        text = str(row, names);
+
         if (text == null) {
             return null;
         }
+
         final String normalized;
         if (text.length() >= 10) {
             normalized = text.substring(0, 10);
         } else {
             normalized = text;
         }
+
+        LocalDate parsed;
+        parsed = null;
+
         try {
             if (normalized.length() == 8 && normalized.chars().allMatch(Character::isDigit)) {
-                return LocalDate.parse(normalized, DateTimeFormatter.BASIC_ISO_DATE);
+                parsed = LocalDate.parse(normalized, DateTimeFormatter.BASIC_ISO_DATE);
+            } else {
+                parsed = LocalDate.parse(normalized.replace('/', '-'), DATE_FMT);
             }
-            return LocalDate.parse(normalized.replace('/', '-'), DATE_FMT);
         } catch (RuntimeException e) {
             LOG.debug("cannot parse date '{}'", text);
-            return null;
         }
+
+        return parsed;
     }
 
     /// 按候选列名读取 `LocalDateTime` 值。
@@ -134,34 +168,50 @@ public abstract class AkToolsRowReader {
     /// @param row   上游返回的单行数据
     /// @param names 候选列名，按优先级排列
     /// @return 解析后的日期时间，缺失或无法解析时为 `null`
-    public static LocalDateTime dateTime(Map<String, Object> row, String... names) {
-        final String text = str(row, names);
+    public static @Nullable LocalDateTime dateTime(Map<String, Object> row, String... names) {
+        final String text;
+        text = str(row, names);
+
         if (text == null) {
             return null;
         }
-        final String normalized = text.replace('/', '-').trim();
-        final List<DateTimeFormatter> formatters = new ArrayList<>(4);
-        formatters.add(DATE_TIME_FMT);
-        formatters.add(DATE_TIME_MINUTE_FMT);
-        for (DateTimeFormatter formatter : formatters) {
+
+        final String normalized;
+        normalized = text.replace('/', '-').trim();
+
+        LocalDateTime parsed;
+        parsed = null;
+
+        for (DateTimeFormatter formatter : DATE_TIME_FORMATTERS) {
+            if (parsed != null) {
+                break;
+            }
+
             try {
-                return LocalDateTime.parse(normalized, formatter);
+                parsed = LocalDateTime.parse(normalized, formatter);
             } catch (RuntimeException ignored) {
                 // try next
             }
+        } // loop
+
+        if (parsed != null) {
+            return parsed;
         }
+
+        final String dayPart;
+        if (normalized.length() >= 10) {
+            dayPart = normalized.substring(0, 10);
+        } else {
+            dayPart = normalized;
+        }
+
         try {
-            final String dayPart;
-            if (normalized.length() >= 10) {
-                dayPart = normalized.substring(0, 10);
-            } else {
-                dayPart = normalized;
-            }
-            return LocalDate.parse(dayPart, DATE_FMT).atStartOfDay();
+            parsed = LocalDate.parse(dayPart, DATE_FMT).atStartOfDay();
         } catch (RuntimeException e) {
             LOG.debug("cannot parse date-time '{}'", text);
-            return null;
         }
+
+        return parsed;
     }
 
 }

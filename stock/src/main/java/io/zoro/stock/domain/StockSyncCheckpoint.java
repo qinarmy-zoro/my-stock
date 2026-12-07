@@ -2,17 +2,18 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
 /// Domain entity representing a **synchronization checkpoint**.
 ///
-/// <p>Maps to `stock_db.stock_sync_checkpoint` with a unique composite index on
+/// Maps to `stock_db.stock_sync_checkpoint` with a unique composite index on
 /// `(task_type, target_key)`. One row per sync unit, for example one stock for the
-/// `CANDLE` task or one date for the `ANNOUNCEMENT` task.</p>
+/// `CANDLE` task or one date for the `ANNOUNCEMENT` task.
 ///
-/// <p>The checkpoint makes every synchronization step resumable: a failed or interrupted
-/// run only re-processes rows whose status is not `DONE`.</p>
+/// The checkpoint makes every synchronization step resumable: a failed or interrupted
+/// run only re-processes rows whose status is not `DONE`.
 ///
 /// @see SyncTaskType
 /// @see SyncStatus
@@ -43,15 +44,15 @@ public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
     public long doneCount;
 
     @Column(precision = 200, comment = "断点游标")
-    public String cursor;
+    public @Nullable String cursor;
 
     @Column(precision = 1000, comment = "错误信息")
-    public String errorMsg;
+    public @Nullable String errorMsg;
 
     @Column(comment = "开始时间")
-    public LocalDateTime startedTime;
+    public @Nullable LocalDateTime startedTime;
 
     @Column(comment = "结束时间")
-    public LocalDateTime finishedTime;
+    public @Nullable LocalDateTime finishedTime;
 
 }

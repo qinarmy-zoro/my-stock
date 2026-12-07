@@ -13,15 +13,15 @@ import java.util.UUID;
 
 /// Runs the **three-step startup pipeline** after the application context is ready.
 ///
-/// <p>On startup, in order:</p>
-/// <ol>
-///   <li>{@link IncrementalSyncService} — latest incremental market data (checkpoint-resumable)</li>
-///   <li>{@link HistoricalBackfillService} — backfill missing historical data</li>
-///   <li>{@link FieldRepairService} — repair missing / mis-mapped fields</li>
-/// </ol>
-/// <p>The sequence is submitted to the dedicated single-thread sync executor so it never
+/// On startup, in order:
+///
+/// - {@link IncrementalSyncService} — latest incremental market data (checkpoint-resumable)
+/// - {@link HistoricalBackfillService} — backfill missing historical data
+/// - {@link FieldRepairService} — repair missing / mis-mapped fields
+///
+/// The sequence is submitted to the dedicated single-thread sync executor so it never
 /// overlaps with a manually triggered {@code POST /api/sync/full}. Steps are idempotent, so an
-/// interrupted run resumes from its breakpoints on the next startup.</p>
+/// interrupted run resumes from its breakpoints on the next startup.
 @Component
 public class StockSyncBootstrap implements ApplicationRunner {
 
@@ -43,29 +43,39 @@ public class StockSyncBootstrap implements ApplicationRunner {
                               HistoricalBackfillService historicalBackfillService,
                               FieldRepairService fieldRepairService,
                               @Value("${stock.sync.auto-run:true}") boolean autoRun) {
+
         this.pipeline = pipeline;
         this.incrementalSyncService = incrementalSyncService;
         this.historicalBackfillService = historicalBackfillService;
         this.fieldRepairService = fieldRepairService;
+
         this.autoRun = autoRun;
+
     }
 
     @Override
     public void run(ApplicationArguments args) {
         if (!this.autoRun) {
             LOG.info("startup sync disabled by stock.sync.auto-run=false");
+
             return;
         }
+
         if (this.pipeline.isRunning()) {
             LOG.info("sync already running, skip startup bootstrap");
+
             return;
         }
+
         final SyncSummary summary;
         summary = newSummary("BOOTSTRAP");
+
         summary.running = true;
         summary.startedTime = LocalDateTime.now();
         this.pipeline.publishSummary(summary);
+
         LOG.info("startup three-step sync queued, taskId={}", summary.taskId);
+
         this.pipeline.submitSyncTask(() -> execute(summary));
     }
 
@@ -76,10 +86,13 @@ public class StockSyncBootstrap implements ApplicationRunner {
             this.fieldRepairService.run(summary);
             summary.succeeded = summary.total - summary.failed;
             summary.message = "done";
+
             LOG.info("startup three-step sync finished, total={} succeeded={} failed={}",
+
                     summary.total, summary.succeeded, summary.failed);
         } catch (Exception e) {
             summary.message = e.getMessage();
+
             LOG.error("startup three-step sync failed", e);
         } finally {
             summary.running = false;
@@ -89,7 +102,9 @@ public class StockSyncBootstrap implements ApplicationRunner {
     }
 
     private static SyncSummary newSummary(String mode) {
-        final SyncSummary summary = new SyncSummary();
+        final SyncSummary summary;
+        summary = new SyncSummary();
+
         summary.taskId = UUID.randomUUID().toString();
         summary.mode = mode;
         return summary;

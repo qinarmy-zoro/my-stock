@@ -78,7 +78,9 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     @Override
     public List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate) {
-        final Map<String, Object> query = new LinkedHashMap<>();
+        final Map<String, Object> query;
+        query = new LinkedHashMap<>();
+
         query.put("symbol", SyncConstants.marketPrefix(code) + code);
         query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
@@ -118,27 +120,40 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     @Override
     public List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate) {
-        final List<Map<String, Object>> rows = new ArrayList<>();
+        final List<Map<String, Object>> rows;
+        rows = new ArrayList<>();
+
         collectAnnouncements(code, startDate, endDate, rows);
         return rows;
     }
 
     private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
                                       List<Map<String, Object>> rows) {
-        final Map<String, Object> query = new LinkedHashMap<>();
+        final Map<String, Object> query;
+        query = new LinkedHashMap<>();
+
         query.put("symbol", code);
         query.put("market", "沪深京");
         query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        final List<Map<String, Object>> window = getArray("stock_zh_a_disclosure_report_cninfo", query);
-        final long days = ChronoUnit.DAYS.between(startDate, endDate);
-        if (window.size() >= ANNOUNCEMENT_WINDOW_LIMIT && days > 0L) {
-            final LocalDate middle = startDate.plusDays(days / 2);
-            collectAnnouncements(code, startDate, middle, rows);
-            collectAnnouncements(code, middle.plusDays(1), endDate, rows);
-        } else {
+
+        final List<Map<String, Object>> window;
+        window = getArray("stock_zh_a_disclosure_report_cninfo", query);
+
+        final long days;
+        days = ChronoUnit.DAYS.between(startDate, endDate);
+
+        if (window.size() < ANNOUNCEMENT_WINDOW_LIMIT || days <= 0L) {
             rows.addAll(window);
+
+            return;
         }
+
+        final LocalDate middle;
+        middle = startDate.plusDays(days / 2);
+
+        collectAnnouncements(code, startDate, middle, rows);
+        collectAnnouncements(code, middle.plusDays(1), endDate, rows);
     }
 
     /*################################## transport ##################################*/
@@ -153,13 +168,18 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// @return 解析后的行列表，永不为 `null`
     private List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
         semaphore.acquireUninterruptibly();
+
         try {
-            final String url = buildUrl(apiName, query);
-            final HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+            final String url;
+            url = buildUrl(apiName, query);
+
+            final HttpRequest request;
+            request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(properties.readTimeout)
                     .header("Accept", "application/json")
                     .GET()
                     .build();
+
             return fetchArray(apiName, url, request);
         } finally {
             semaphore.release();
@@ -171,60 +191,100 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
     /// is usually momentary; without retries a full-market pass loses most stocks.
     private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
-        List<Map<String, Object>> rows = null;
-        String lastError = null;
+        List<Map<String, Object>> rows;
+        rows = null;
+
+        String lastError;
+        lastError = null;
+
         for (int attempt = 1; attempt <= MAX_ATTEMPTS && rows == null; attempt++) {
-            throttle();
-            try {
-                final HttpResponse<String> response = httpClient.send(request,
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                final int status = response.statusCode();
-                if (status / 100 == 2) {
-                    rows = parseArray(apiName, response.body());
-                } else if (status >= 500 || status == 429) {
-                    lastError = "HTTP " + status + ": " + truncate(response.body());
-                    backoff(attempt, lastError);
-                } else {
-                    throw new AkToolsException(String.format("AKTools %s returned HTTP %s: %s",
-                            apiName, status, truncate(response.body())));
-                }
-            } catch (IOException e) {
-                lastError = "request failed: " + e.getMessage();
-                backoff(attempt, lastError);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new AkToolsException("AKTools request interrupted: " + url, e);
-            }
-        }
+            final FetchAttempt attempted;
+            attempted = fetchOnce(apiName, url, request, attempt);
+
+            rows = attempted.rows();
+            lastError = attempted.error();
+        } // loop
+
         if (rows == null) {
             throw new AkToolsException(String.format("AKTools %s failed after %d attempts: %s (%s)",
                     apiName, MAX_ATTEMPTS, lastError, url));
         }
+
         return rows;
+    }
+
+    /// Send one request; retryable failures are returned, fatal failures are thrown.
+    private FetchAttempt fetchOnce(String apiName, String url, HttpRequest request, int attempt) {
+        throttle();
+
+        FetchAttempt result;
+
+        try {
+            final HttpResponse<String> response;
+            response = httpClient.send(request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            final int status;
+            status = response.statusCode();
+
+            if (status / 100 == 2) {
+                result = new FetchAttempt(parseArray(apiName, response.body()), null);
+            } else if (status >= 500 || status == 429) {
+                final String error;
+                error = "HTTP " + status + ": " + truncate(response.body());
+
+                backoff(attempt, error);
+                result = new FetchAttempt(null, error);
+            } else {
+                throw new AkToolsException(String.format("AKTools %s returned HTTP %s: %s",
+                        apiName, status, truncate(response.body())));
+            }
+        } catch (IOException e) {
+            final String error;
+            error = "request failed: " + e.getMessage();
+
+            backoff(attempt, error);
+            result = new FetchAttempt(null, error);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AkToolsException("AKTools request interrupted: " + url, e);
+        }
+
+        return result;
+    }
+
+    /// Outcome of one transport attempt; `error` is null on success.
+    private record FetchAttempt(List<Map<String, Object>> rows, String error) {
     }
 
     /// Parses one response body into flat rows.
     private List<Map<String, Object>> parseArray(String apiName, String body) {
-        final List<Map<String, Object>> rows;
         if (body == null || body.isBlank()) {
-            rows = List.of();
-        } else {
-            final JsonNode node;
-            try {
-                node = objectMapper.readTree(body);
-            } catch (IOException e) {
-                throw new AkToolsException("AKTools returned non-JSON payload for " + apiName, e);
-            }
-            if (!node.isArray()) {
-                throw new AkToolsException(String.format("AKTools %s returned non-array payload: %s",
-                        apiName, truncate(body)));
-            }
-            final List<Map<String, Object>> parsed = objectMapper.convertValue(node,
-                    new TypeReference<List<Map<String, Object>>>() {
-                    });
-            rows = parsed == null ? List.of() : parsed;
+            return List.of();
         }
-        return rows;
+
+        final JsonNode node;
+        try {
+            node = objectMapper.readTree(body);
+        } catch (IOException e) {
+            throw new AkToolsException("AKTools returned non-JSON payload for " + apiName, e);
+        }
+
+        if (!node.isArray()) {
+            throw new AkToolsException(String.format("AKTools %s returned non-array payload: %s",
+                    apiName, truncate(body)));
+        }
+
+        final List<Map<String, Object>> parsed;
+        parsed = objectMapper.convertValue(node,
+                new TypeReference<List<Map<String, Object>>>() {
+                });
+
+        if (parsed == null) {
+            return List.of();
+        }
+
+        return parsed;
     }
 
     /// Sleeps before the next attempt; the last attempt returns immediately.
@@ -232,9 +292,14 @@ public class AkToolsClientImpl implements AkToolsClient {
         if (attempt >= MAX_ATTEMPTS) {
             return;
         }
-        final long delay = RETRY_BASE_MILLIS << (attempt - 1);
+
+        final long delay;
+        delay = RETRY_BASE_MILLIS << (attempt - 1);
+
         LOG.warn("AKTools request failed (attempt {}/{}): {}, retrying in {} ms",
+
                 attempt, MAX_ATTEMPTS, reason, delay);
+
         try {
             Thread.sleep(delay);
         } catch (InterruptedException e) {
@@ -243,13 +308,22 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     private void throttle() {
-        final long interval = properties.requestIntervalMs;
+        final long interval;
+        interval = properties.requestIntervalMs;
+
         if (interval <= 0L) {
             return;
         }
-        final long last = lastRequestMillis.get();
-        final long now = System.currentTimeMillis();
-        final long wait = last + interval - now;
+
+        final long last;
+        last = lastRequestMillis.get();
+
+        final long now;
+        now = System.currentTimeMillis();
+
+        final long wait;
+        wait = last + interval - now;
+
         if (wait > 0L) {
             try {
                 Thread.sleep(wait);
@@ -257,29 +331,39 @@ public class AkToolsClientImpl implements AkToolsClient {
                 Thread.currentThread().interrupt();
             }
         }
+
         lastRequestMillis.set(System.currentTimeMillis());
     }
 
     private String buildUrl(String apiName, Map<String, Object> query) {
-        final StringBuilder url = new StringBuilder(properties.baseUrl);
+        final StringBuilder url;
+        url = new StringBuilder(properties.baseUrl);
+
         if (!properties.baseUrl.endsWith("/")) {
             url.append('/');
         }
+
         url.append(apiName);
+
         if (query != null && !query.isEmpty()) {
             char sep = '?';
+
             for (Map.Entry<String, Object> entry : query.entrySet()) {
-                final Object value = entry.getValue();
+                final Object value;
+                value = entry.getValue();
+
                 if (value == null) {
                     continue;
                 }
+
                 url.append(sep)
                         .append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8))
                         .append('=')
                         .append(URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8));
                 sep = '&';
-            }
+            } // loop
         }
+
         return url.toString();
     }
 
@@ -287,13 +371,12 @@ public class AkToolsClientImpl implements AkToolsClient {
         if (text == null) {
             return "";
         }
-        final String result;
+
         if (text.length() <= 500) {
-            result = text;
-        } else {
-            result = text.substring(0, 500) + "...";
+            return text;
         }
-        return result;
+
+        return text.substring(0, 500) + "...";
     }
 
 }

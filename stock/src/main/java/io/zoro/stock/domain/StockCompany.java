@@ -2,16 +2,17 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
 /// Domain entity representing a **company profile** (one row per stock).
 ///
-/// <p>Maps to `stock_db.stock_company` with a unique index on `stock_id`.
-/// Source: AKShare `stock_profile_cninfo`.</p>
+/// Maps to `stock_db.stock_company` with a unique index on `stock_id`.
+/// Source: AKShare `stock_profile_cninfo`.
 ///
-/// <p>Text columns (`main_business`, `business_scope`, `company_intro`) intentionally omit
-/// `precision`, which makes Army emit an unbounded `varchar` on PostgreSQL.</p>
+/// Text columns (`main_business`, `business_scope`, `company_intro`) intentionally omit
+/// `precision`, which makes Army emit an unbounded `varchar` on PostgreSQL.
 ///
 /// @see Stock
 @Table(name = "stock_company",
@@ -33,51 +34,51 @@ public class StockCompany extends BaseDomain<StockCompany> {
     public String englishName;
 
     @Column(precision = 200, comment = "曾用名称")
-    public String usedName;
+    public @Nullable String usedName;
 
     @Column(precision = 100, comment = "法人代表")
-    public String legalRepresentative;
+    public @Nullable String legalRepresentative;
 
     @Column(precision = 50, comment = "注册资金")
-    public String registeredCapital;
+    public @Nullable String registeredCapital;
 
     @Column(comment = "成立日期")
-    public LocalDate establishmentDate;
+    public @Nullable LocalDate establishmentDate;
 
     @Column(comment = "上市日期")
-    public LocalDate listingDate;
+    public @Nullable LocalDate listingDate;
 
     @Column(precision = 300, comment = "官方网站")
-    public String website;
+    public @Nullable String website;
 
     @Column(precision = 200, comment = "电子邮箱")
-    public String email;
+    public @Nullable String email;
 
     @Column(precision = 100, comment = "联系电话")
-    public String phone;
+    public @Nullable String phone;
 
     @Column(precision = 100, comment = "传真")
-    public String fax;
+    public @Nullable String fax;
 
     @Column(precision = 500, comment = "注册地址")
-    public String registeredAddress;
+    public @Nullable String registeredAddress;
 
     @Column(precision = 500, comment = "办公地址")
-    public String officeAddress;
+    public @Nullable String officeAddress;
 
     @Column(precision = 20, comment = "邮政编码")
-    public String postalCode;
+    public @Nullable String postalCode;
 
     @Column(comment = "主营业务")
-    public String mainBusiness;
+    public @Nullable String mainBusiness;
 
     @Column(comment = "经营范围")
-    public String businessScope;
+    public @Nullable String businessScope;
 
     @Column(comment = "机构简介")
-    public String companyIntro;
+    public @Nullable String companyIntro;
 
     @Column(precision = 30, defaultValue = "'CNINFO'", comment = "数据来源")
-    public String source;
+    public @Nullable String source;
 
 }

@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 同步任务状态。
 ///
-/// <p>对应 `stock_sync_checkpoint.status` 列。</p>
+/// 对应 `stock_sync_checkpoint.status` 列。
 public enum SyncStatus {
 
     /// 待执行

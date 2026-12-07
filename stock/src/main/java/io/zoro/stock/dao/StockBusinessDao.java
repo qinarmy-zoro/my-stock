@@ -2,13 +2,14 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockBusiness;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
 /// Persistence and coverage queries on the `stock_business` table.
 public interface StockBusinessDao extends BaseDao {
 
-    StockBusiness findBusiness(long stockId);
+    @Nullable StockBusiness findBusiness(long stockId);
 
     /// Stocks that already carry a business intro row.
     List<Stock> queryStocksWithBusinessData();

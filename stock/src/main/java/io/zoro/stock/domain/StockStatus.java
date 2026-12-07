@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 股票在市状态。
 ///
-/// <p>对应 `stock.status` 列，以枚举名存储为 varchar。</p>
+/// 对应 `stock.status` 列，以枚举名存储为 varchar。
 public enum StockStatus {
 
     /// 正常交易

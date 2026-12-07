@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 持股关系类型。
 ///
-/// <p>对应 `stock_capital_holding.holding_type` 列。</p>
+/// 对应 `stock_capital_holding.holding_type` 列。
 public enum HoldingType {
 
     /// 十大股东

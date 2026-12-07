@@ -2,15 +2,16 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /// Domain entity representing a **listed A-share stock**.
 ///
-/// <p>Maps to `stock_db.stock` with a unique composite index on `(exchange, code)`.
+/// Maps to `stock_db.stock` with a unique composite index on `(exchange, code)`.
 /// One row per stock, holding the identity, listing status and IPO issue price; business details
-/// live in {@link StockCompany} / {@link StockBusiness}.</p>
+/// live in {@link StockCompany} / {@link StockBusiness}.
 ///
 /// ### Table Schema Overview
 /// | Column           | Type           | Description                          |
@@ -54,7 +55,7 @@ public class Stock extends BaseDomain<Stock> {
     public Long boardId;
 
     @Column(comment = "所属行业 id")
-    public Long industryId;
+    public @Nullable Long industryId;
 
     @Column(notNull = true, precision = 20, defaultValue = "'NORMAL'", comment = "在市状态")
     public StockStatus status;
@@ -66,6 +67,6 @@ public class Stock extends BaseDomain<Stock> {
     public LocalDate delistingDate;
 
     @Column(precision = 12, scale = 3, comment = "发行价(元)")
-    public BigDecimal issuePrice;
+    public @Nullable BigDecimal issuePrice;
 
 }

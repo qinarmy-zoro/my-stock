@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 同步任务类型。
 ///
-/// <p>对应 `stock_sync_checkpoint.task_type` 列，一类数据一个任务类型。</p>
+/// 对应 `stock_sync_checkpoint.task_type` 列，一类数据一个任务类型。
 public enum SyncTaskType {
 
     /// 股票列表

@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 证券交易所。
 ///
-/// <p>对应 `stock.exchange` / `stock_board.exchange` 列，以枚举名存储为 varchar。</p>
+/// 对应 `stock.exchange` / `stock_board.exchange` 列，以枚举名存储为 varchar。
 public enum Exchange {
 
     /// 上海证券交易所

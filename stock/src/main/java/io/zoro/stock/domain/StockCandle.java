@@ -2,17 +2,18 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /// Domain entity representing **daily K-line candles**.
 ///
-/// <p>Maps to `stock_db.stock_candle` with a unique composite index on
-/// `(stock_id, trade_date)`; one stock has exactly one daily candle per trading day.</p>
+/// Maps to `stock_db.stock_candle` with a unique composite index on
+/// `(stock_id, trade_date)`; one stock has exactly one daily candle per trading day.
 ///
-/// <p>All price columns use `NUMERIC(12,3)` to keep the same precision as the upstream
-/// AKShare payload, and volume/amount keep `NUMERIC(20,2)` to avoid cent-level truncation.</p>
+/// All price columns use `NUMERIC(12,3)` to keep the same precision as the upstream
+/// AKShare payload, and volume/amount keep `NUMERIC(20,2)` to avoid cent-level truncation.
 ///
 /// @see AdjustType
 /// @see Stock
@@ -43,30 +44,30 @@ public class StockCandle extends BaseDomain<StockCandle> {
     public BigDecimal high;
 
     @Column(precision = 12, scale = 3, updatable = false, comment = "最低价")
-    public BigDecimal low;
+    public @Nullable BigDecimal low;
 
     @Column(precision = 12, scale = 3, updatable = false, comment = "收盘价")
-    public BigDecimal close;
+    public @Nullable BigDecimal close;
 
     @Column(precision = 12, scale = 3, updatable = false, comment = "昨收价")
-    public BigDecimal prevClose;
+    public @Nullable BigDecimal prevClose;
 
     @Column(precision = 20, scale = 2, updatable = false, comment = "成交量(手)")
-    public BigDecimal volume;
+    public @Nullable BigDecimal volume;
 
     @Column(precision = 20, scale = 2, updatable = false, comment = "成交额(元)")
-    public BigDecimal amount;
+    public @Nullable BigDecimal amount;
 
     @Column(precision = 9, scale = 3, updatable = false, comment = "振幅(%)")
-    public BigDecimal amplitude;
+    public @Nullable BigDecimal amplitude;
 
     @Column(precision = 9, scale = 3, updatable = false, comment = "涨跌幅(%)")
-    public BigDecimal chgPct;
+    public @Nullable BigDecimal chgPct;
 
     @Column(precision = 12, scale = 3, updatable = false, comment = "涨跌额")
-    public BigDecimal changeAmount;
+    public @Nullable BigDecimal changeAmount;
 
     @Column(precision = 9, scale = 3, comment = "换手率(%)")
-    public BigDecimal turnoverRate;
+    public @Nullable BigDecimal turnoverRate;
 
 }

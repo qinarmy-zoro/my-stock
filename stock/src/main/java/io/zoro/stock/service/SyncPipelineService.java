@@ -7,9 +7,9 @@ import java.util.List;
 /// Orchestration surface reused by the **three startup steps**
 /// ({@link IncrementalSyncService}, {@link HistoricalBackfillService}, {@link FieldRepairService}).
 ///
-/// <p>Each method maps to one (or a sequence of) idempotent phase already implemented in
+/// Each method maps to one (or a sequence of) idempotent phase already implemented in
 /// {@code StockSyncServiceImpl}; exposing them here keeps the three steps in separate classes
-/// without duplicating the phase logic.</p>
+/// without duplicating the phase logic.
 ///
 /// ### Idempotency / checkpoint resume
 /// Every phase loads existing unique keys before inserting and resumes from the last stored

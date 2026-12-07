@@ -2,13 +2,14 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCompany;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
 /// Persistence and coverage queries on the `stock_company` table.
 public interface StockCompanyDao extends BaseDao {
 
-    StockCompany findCompany(long stockId);
+    @Nullable StockCompany findCompany(long stockId);
 
     /// Stocks whose company profile is missing a key field.
     List<Stock> queryStocksWithCompanyNullFields();

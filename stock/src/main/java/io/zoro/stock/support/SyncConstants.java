@@ -11,9 +11,9 @@ import io.zoro.stock.domain.Exchange;
 /// | `00`, `30`, `20`       | `SZSE`   |
 /// | `43`, `83`, `87`, `92` | `BJSE`   |
 ///
-/// <p>Every mapping is exact: an unknown prefix, exchange or board code raises
+/// Every mapping is exact: an unknown prefix, exchange or board code raises
 /// {@link IllegalArgumentException} instead of falling back to a guessed value, so a
-/// mis-mapping can never be silently persisted.</p>
+/// mis-mapping can never be silently persisted.
 public abstract class SyncConstants {
 
     private static final String MARKET_SH = "SH";
@@ -47,15 +47,19 @@ public abstract class SyncConstants {
         if (code == null || code.length() < 2) {
             throw new IllegalArgumentException("stock code is invalid: " + code);
         }
+
         final String prefix;
         prefix = code.substring(0, 2);
+
         final Exchange exchange;
         exchange = switch (prefix) {
             case "60", "68", "90" -> Exchange.SH;
+
             case "00", "30", "20" -> Exchange.SZ;
             case "43", "83", "87", "92" -> Exchange.BJ;
             default -> throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
-        };
+        }; // switch
+
         return exchange;
     }
 
@@ -63,12 +67,15 @@ public abstract class SyncConstants {
     public static String marketPrefix(final String code) {
         final Exchange exchange;
         exchange = exchangeOf(code);
+
         final String marketPrefix;
         marketPrefix = switch (exchange) {
             case SH -> MARKET_SH;
+
             case SZ -> MARKET_SZ;
             case BJ -> MARKET_BJ;
-        };
+        }; // switch
+
         return marketPrefix;
     }
 
@@ -76,32 +83,36 @@ public abstract class SyncConstants {
     public static String boardCodeOf(final String code) {
         final Exchange exchange;
         exchange = exchangeOf(code);
-        final String boardCode;
+
         if (exchange == Exchange.BJ) {
-            boardCode = BOARD_BJ;
-        } else {
-            final String prefix;
-            prefix = code.substring(0, 2);
-            switch (prefix) {
-                case "60", "90", "00", "20":
-                    boardCode = BOARD_ZB;
-                    break;
-                case "68":
-                    boardCode = BOARD_KCB;
-                    break;
-                case "30":
-                    boardCode = BOARD_CYB;
-                    break;
-                default:
-                    throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
-            }
+            return BOARD_BJ;
         }
+
+        final String prefix;
+        prefix = code.substring(0, 2);
+
+        final String boardCode;
+        switch (prefix) {
+            case "60", "90", "00", "20":
+                boardCode = BOARD_ZB;
+                break;
+            case "68":
+                boardCode = BOARD_KCB;
+                break;
+            case "30":
+                boardCode = BOARD_CYB;
+                break;
+            default:
+                throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
+        } // switch
+
         return boardCode;
     }
 
     /// Resolve the board display name for a board code.
     public static String boardNameOf(final String boardCode) {
         final String boardName;
+
         switch (boardCode) {
             case BOARD_ZB:
                 boardName = BOARD_NAME_ZB;
@@ -117,7 +128,8 @@ public abstract class SyncConstants {
                 break;
             default:
                 throw new IllegalArgumentException("unknown board code: " + boardCode);
-        }
+        } // switch
+
         return boardName;
     }
 

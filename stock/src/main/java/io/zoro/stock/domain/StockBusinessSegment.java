@@ -2,15 +2,16 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /// Domain entity representing **main business composition** by product / region / industry.
 ///
-/// <p>Maps to `stock_db.stock_business_segment` with a unique composite index on
+/// Maps to `stock_db.stock_business_segment` with a unique composite index on
 /// `(stock_id, report_date, segment_type, segment_name)`.
-/// Source: AKShare `stock_zygc_em`.</p>
+/// Source: AKShare `stock_zygc_em`.
 ///
 /// @see SegmentType
 /// @see Stock
@@ -45,24 +46,24 @@ public class StockBusinessSegment extends BaseDomain<StockBusinessSegment> {
     public BigDecimal revenueRatio;
 
     @Column(precision = 20, scale = 2, comment = "主营成本")
-    public BigDecimal cost;
+    public @Nullable BigDecimal cost;
 
     @Column(precision = 9, scale = 4, comment = "成本比例(%)")
-    public BigDecimal costRatio;
+    public @Nullable BigDecimal costRatio;
 
     @Column(precision = 20, scale = 2, comment = "主营利润")
-    public BigDecimal profit;
+    public @Nullable BigDecimal profit;
 
     @Column(precision = 9, scale = 4, comment = "利润比例(%)")
-    public BigDecimal profitRatio;
+    public @Nullable BigDecimal profitRatio;
 
     @Column(precision = 9, scale = 4, comment = "毛利率(%)")
-    public BigDecimal grossMargin;
+    public @Nullable BigDecimal grossMargin;
 
     @Column(precision = 9, scale = 4, comment = "同比(%)")
-    public BigDecimal yoy;
+    public @Nullable BigDecimal yoy;
 
     @Column(precision = 30, defaultValue = "'EM'", comment = "数据来源")
-    public String source;
+    public @Nullable String source;
 
 }

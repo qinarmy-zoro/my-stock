@@ -6,6 +6,7 @@ import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockCapitalPartyDao;
 import io.zoro.stock.domain.StockCapitalParty;
 import io.zoro.stock.domain.StockCapitalParty_;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 import static io.army.criteria.impl.SQLs.AS;
@@ -19,12 +20,14 @@ public class StockCapitalPartyDaoImpl extends ArmyBaseDao implements StockCapita
     }
 
     @Override
-    public StockCapitalParty findCapitalParty(String name) {
-        final Select stmt = SQLs.query()
+    public @Nullable StockCapitalParty findCapitalParty(String name) {
+        final Select stmt;
+        stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockCapitalParty_.T)
                 .from(StockCapitalParty_.T, AS, "t")
                 .where(StockCapitalParty_.name.equal(SQLs::literal, name))
                 .asQuery();
+
         return session().queryOne(stmt, StockCapitalParty.class);
     }
 

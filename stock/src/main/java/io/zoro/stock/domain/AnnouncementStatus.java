@@ -2,7 +2,7 @@ package io.zoro.stock.domain;
 
 /// 公告 PDF 存储状态。
 ///
-/// <p>对应 `stock_announcement.download_status` 列，驱动元数据落库与 MinIO 上传两阶段的幂等重试。</p>
+/// 对应 `stock_announcement.download_status` 列，驱动元数据落库与 MinIO 上传两阶段的幂等重试。
 public enum AnnouncementStatus {
 
     /// 待下载

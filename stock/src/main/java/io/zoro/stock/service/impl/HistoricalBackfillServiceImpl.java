@@ -18,8 +18,8 @@ import java.util.Map;
 
 /// Step 2 implementation: detect missing-coverage stocks and backfill their historical data.
 ///
-/// <p>Coverage is probed through the per-table DAOs; only the missing subset is passed to the
-/// per-stock pipeline, whose idempotent phases fetch solely the tables each stock is missing.</p>
+/// Coverage is probed through the per-table DAOs; only the missing subset is passed to the
+/// per-stock pipeline, whose idempotent phases fetch solely the tables each stock is missing.
 @Service("historicalBackfillService")
 public class HistoricalBackfillServiceImpl extends ArmyBaseService implements HistoricalBackfillService {
 
@@ -44,13 +44,16 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
                                          StockBusinessDao businessDao, StockCapitalHoldingDao holdingDao,
                                          StockAnnouncementDao announcementDao) {
         super(transactionTemplate);
+
         this.pipeline = pipeline;
         this.stockDao = stockDao;
         this.companyDao = companyDao;
         this.candleDao = candleDao;
+
         this.businessDao = businessDao;
         this.holdingDao = holdingDao;
         this.announcementDao = announcementDao;
+
     }
 
     @Override
@@ -62,39 +65,54 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
     public void run(SyncSummary summary) {
         final List<Stock> missing;
         missing = missingCoverage();
+
         LOG.info("[step2] {} stocks missing coverage, backfilling", missing.size());
+
         if (!missing.isEmpty()) {
             summary.total += missing.size();
             this.pipeline.runPerStockPhases(missing, summary);
             this.pipeline.downloadPendingPdfs(200);
         }
+
         backfillIpoPrices(summary);
+
         LOG.info("[step2] backfill done");
     }
 
     /// Union of stocks missing a company profile, candle, business intro, holding or announcement.
     private List<Stock> missingCoverage() {
-        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true, _ -> {
-            final Map<Long, Stock> merged = new LinkedHashMap<>();
-            for (Stock stock : this.companyDao.queryStocksMissing()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            for (Stock stock : this.candleDao.queryStocksMissing()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            for (Stock stock : this.businessDao.queryStocksMissing()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            for (Stock stock : this.holdingDao.queryStocksMissing()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            for (Stock stock : this.announcementDao.queryStocksMissing()) {
-                merged.putIfAbsent(stock.id, stock);
-            }
-            final List<Stock> missing;
-            missing = new ArrayList<>(merged.values());
-            return missing;
-        });
+        return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
+                _ -> collectMissingCoverage());
+    }
+
+    /// Collect stocks missing a company profile, candle, business intro, holding or announcement.
+    private List<Stock> collectMissingCoverage() {
+        final Map<Long, Stock> merged;
+        merged = new LinkedHashMap<>();
+
+        for (Stock stock : this.companyDao.queryStocksMissing()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        for (Stock stock : this.candleDao.queryStocksMissing()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        for (Stock stock : this.businessDao.queryStocksMissing()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        for (Stock stock : this.holdingDao.queryStocksMissing()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        for (Stock stock : this.announcementDao.queryStocksMissing()) {
+            merged.putIfAbsent(stock.id, stock);
+        } // loop
+
+        final List<Stock> missing;
+        missing = new ArrayList<>(merged.values());
+        return missing;
     }
 
     /// Backfill the issue price for stocks whose coverage is complete but `issue_price` is null.
@@ -102,11 +120,15 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
         final List<Stock> missing;
         missing = this.transactionTemplate.executeSingleNoNull(true,
                 _ -> this.stockDao.queryStocksMissingIssuePrice());
+
         LOG.info("[step2] {} stocks missing issue price, backfilling", missing.size());
+
         if (missing.isEmpty()) {
             return;
         }
+
         summary.total += missing.size();
+
         this.pipeline.runIpoPhase(missing, summary);
     }
 

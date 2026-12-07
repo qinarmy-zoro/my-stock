@@ -7,6 +7,7 @@ import io.zoro.stock.dao.StockSyncCheckpointDao;
 import io.zoro.stock.domain.StockSyncCheckpoint;
 import io.zoro.stock.domain.StockSyncCheckpoint_;
 import io.zoro.stock.domain.SyncTaskType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 import static io.army.criteria.impl.SQLs.AS;
@@ -20,13 +21,15 @@ public class StockSyncCheckpointDaoImpl extends ArmyBaseDao implements StockSync
     }
 
     @Override
-    public StockSyncCheckpoint findCheckpoint(SyncTaskType taskType, String targetKey) {
-        final Select stmt = SQLs.query()
+    public @Nullable StockSyncCheckpoint findCheckpoint(SyncTaskType taskType, String targetKey) {
+        final Select stmt;
+        stmt = SQLs.query()
                 .select("t", SQLs.PERIOD, StockSyncCheckpoint_.T)
                 .from(StockSyncCheckpoint_.T, AS, "t")
                 .where(StockSyncCheckpoint_.taskType.equal(SQLs::literal, taskType))
                 .and(StockSyncCheckpoint_.targetKey.equal(SQLs::literal, targetKey))
                 .asQuery();
+
         return session().queryOne(stmt, StockSyncCheckpoint.class);
     }
 

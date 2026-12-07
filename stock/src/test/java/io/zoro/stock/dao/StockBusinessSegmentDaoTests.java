@@ -3,6 +3,7 @@ package io.zoro.stock.dao;
 import io.zoro.stock.domain.SegmentType;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockBusinessSegment;
+import io.zoro.stock.support.StockKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -31,8 +32,8 @@ public class StockBusinessSegmentDaoTests extends AbstractDaoTests {
         dao.batchSave(List.of(product, region));
         final Set<String> expected;
         expected = Set.of(
-                StockBusinessSegmentDao.segmentKey(reportDate, SegmentType.PRODUCT, "白酒"),
-                StockBusinessSegmentDao.segmentKey(reportDate, SegmentType.REGION, "华东"));
+                StockKeys.segmentKey(reportDate, SegmentType.PRODUCT, "白酒"),
+                StockKeys.segmentKey(reportDate, SegmentType.REGION, "华东"));
         final Set<String> actual;
         actual = dao.querySegmentKeys(stock.id);
         assertEquals(expected, actual, "querySegmentKeys must return every saved segment");

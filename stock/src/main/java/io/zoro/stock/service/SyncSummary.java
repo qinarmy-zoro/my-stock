@@ -1,5 +1,7 @@
 package io.zoro.stock.service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -8,17 +10,17 @@ import java.util.Map;
 
 /// Mutable summary of a synchronization run.
 ///
-/// <p>Exposed through the REST endpoint `/api/sync/summary`. Public fields follow the module
-/// style, no getter/setter.</p>
+/// Exposed through the REST endpoint `/api/sync/summary`. Public fields follow the module
+/// style, no getter/setter.
 public class SyncSummary {
 
-    public String taskId;
+    public @Nullable String taskId;
 
-    public String mode;
+    public @Nullable String mode;
 
-    public LocalDateTime startedTime;
+    public @Nullable LocalDateTime startedTime;
 
-    public LocalDateTime finishedTime;
+    public @Nullable LocalDateTime finishedTime;
 
     public long total;
 
@@ -28,7 +30,7 @@ public class SyncSummary {
 
     public boolean running;
 
-    public String message;
+    public @Nullable String message;
 
     public final List<String> failedCodes = new ArrayList<>();
 

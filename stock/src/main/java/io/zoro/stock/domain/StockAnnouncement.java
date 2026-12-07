@@ -2,13 +2,14 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
 /// Domain entity representing **announcement PDF metadata**.
 ///
-/// <p>Maps to `stock_db.stock_announcement`. The PDF binary itself lives in MinIO (bucket `stock`),
-/// this table only keeps the metadata and storage locator.</p>
+/// Maps to `stock_db.stock_announcement`. The PDF binary itself lives in MinIO (bucket `stock`),
+/// this table only keeps the metadata and storage locator.
 ///
 /// ### Idempotency
 /// `announcement_key` is a SHA-256 over `stock_id + publish_time + title`, and is unique.
@@ -54,22 +55,22 @@ public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
     public String sourceUrl;
 
     @Column(precision = 1000, comment = "PDF 直链")
-    public String pdfUrl;
+    public @Nullable String pdfUrl;
 
     @Column(precision = 63, defaultValue = "'stock'", comment = "MinIO 桶")
-    public String bucket;
+    public @Nullable String bucket;
 
     @Column(precision = 500, comment = "MinIO 对象键")
-    public String objectKey;
+    public @Nullable String objectKey;
 
     @Column(precision = 100, comment = "对象 ETag")
-    public String etag;
+    public @Nullable String etag;
 
     @Column(comment = "文件字节数")
     public long fileSize;
 
     @Column(precision = 64, comment = "文件 SHA-256")
-    public String sha256;
+    public @Nullable String sha256;
 
     @Column(notNull = true, precision = 20, defaultValue = "'PENDING'", comment = "下载状态")
     public AnnouncementStatus downloadStatus;

@@ -3,6 +3,7 @@ package io.zoro.stock.dao;
 import io.zoro.stock.domain.AnnouncementStatus;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockAnnouncement;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,7 +15,7 @@ public interface StockAnnouncementDao extends BaseDao {
     Set<String> queryAnnouncementKeys(long stockId);
 
     /// Latest stored announcement publish time, used as the incremental lower bound.
-    LocalDateTime maxAnnouncementTime(long stockId);
+    @Nullable LocalDateTime maxAnnouncementTime(long stockId);
 
     List<StockAnnouncement> queryAnnouncementsByStatus(AnnouncementStatus status, int limit);
 

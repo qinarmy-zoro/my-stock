@@ -14,10 +14,10 @@ import java.util.List;
 
 /// Step 1 implementation: latest incremental market sync with checkpoint resume.
 ///
-/// <p>Each phase already resumes from its own boundary (for example candles from
+/// Each phase already resumes from its own boundary (for example candles from
 /// {@code maxCandleDate + 1}, announcements from {@code maxAnnouncementTime - 7d}) and skips
 /// stocks whose data is already stored, so killing the process halfway through and restarting
-/// continues exactly from the breakpoint.</p>
+/// continues exactly from the breakpoint.
 @Service("incrementalSyncService")
 public class IncrementalSyncServiceImpl extends ArmyBaseService implements IncrementalSyncService {
 
@@ -42,15 +42,19 @@ public class IncrementalSyncServiceImpl extends ArmyBaseService implements Incre
     @Override
     public void run(SyncSummary summary) {
         LOG.info("[step1] incremental sync start");
+
         this.pipeline.syncMarketListAndBoard(summary);
 
         final List<Stock> stocks;
         stocks = this.pipeline.allStocks();
+
         summary.total = stocks.size();
+
         LOG.info("[step1] {} stocks to process", stocks.size());
 
         this.pipeline.runPerStockPhases(stocks, summary);
         this.pipeline.downloadPendingPdfs(200);
+
         LOG.info("[step1] incremental sync done");
     }
 

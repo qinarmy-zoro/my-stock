@@ -7,8 +7,8 @@ import java.time.LocalDateTime;
 
 /// Base domain class extending `MinBaseDomain` with **`updateTime`** and **`version`** managed fields.
 ///
-/// <p>Provides optimistic locking support via the `version` field, which is automatically
-/// incremented by the Army framework on each UPDATE operation.</p>
+/// Provides optimistic locking support via the `version` field, which is automatically
+/// incremented by the Army framework on each UPDATE operation.
 ///
 /// ### Managed Fields
 /// | Field        | Type             | Behavior                              |
@@ -22,13 +22,11 @@ import java.time.LocalDateTime;
 @SuppressWarnings("unchecked")
 public abstract class BaseDomain<T extends BaseDomain<T>> extends MinBaseDomain<T> {
 
-
     @Column(comment = "更新时间")
     public LocalDateTime updateTime;
 
     @Column(comment = "乐观锁版本")
     public int version;
-
 
     public LocalDateTime getUpdateTime() {
         return updateTime;

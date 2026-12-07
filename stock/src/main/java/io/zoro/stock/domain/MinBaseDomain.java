@@ -8,12 +8,12 @@ import java.time.LocalDateTime;
 
 /// Minimal base domain class providing the **`createTime`** managed field.
 ///
-/// <p>All Army domain entities in the stock module extend this class (directly or transitively)
+/// All Army domain entities in the stock module extend this class (directly or transitively)
 /// to inherit the `createTime` column, which is automatically managed by the framework
-/// and never updatable.</p>
+/// and never updatable.
 ///
-/// <p>The `SNOWFLAKE8` constant is the fully-qualified class name of the 8-byte Snowflake ID
-/// generator shared by all stock domains.</p>
+/// The `SNOWFLAKE8` constant is the fully-qualified class name of the 8-byte Snowflake ID
+/// generator shared by all stock domains.
 ///
 /// ### Inheritance Hierarchy
 /// ```
@@ -33,10 +33,8 @@ public abstract class MinBaseDomain<T extends MinBaseDomain<T>> implements Field
 
     protected static final String SNOWFLAKE8 = "io.army.generator.snowflake.Snowflake8Generator";
 
-
     @Column(updatable = false, comment = "创建时间")
     public LocalDateTime createTime;
-
 
     public LocalDateTime getCreateTime() {
         return createTime;
