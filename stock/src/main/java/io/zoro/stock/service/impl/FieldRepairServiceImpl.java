@@ -29,19 +29,12 @@ import java.util.Map;
 public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepairService {
 
     private static final Logger LOG = LoggerFactory.getLogger(FieldRepairServiceImpl.class);
-
     private static final String ALL = "ALL";
-
     private final StockCandleDao candleDao;
-
     private final StockCompanyDao companyDao;
-
     private final StockBusinessDao businessDao;
-
     private final StockBusinessSegmentDao segmentDao;
-
     private final StockSyncCheckpointDao checkpointDao;
-
     private final SyncPipelineService pipeline;
 
     public FieldRepairServiceImpl(TransactionTemplate transactionTemplate, StockCandleDao candleDao,

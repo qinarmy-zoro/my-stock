@@ -57,9 +57,7 @@ import java.util.regex.Pattern;
 public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService, SyncPipelineService {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSyncServiceImpl.class);
-
     private static final String ALL = "ALL";
-
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /// Extract the announcement id from a CNINFO detail url.
@@ -82,43 +80,24 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /// PDF transfer batch size used by the automatic repair pass.
     private static final int PDF_REPAIR_BATCH_SIZE = 200;
-
     private final StockDao stockDao;
-
     private final StockBoardDao boardDao;
-
     private final StockIndustryDao industryDao;
-
     private final StockCandleDao candleDao;
-
     private final StockCompanyDao companyDao;
-
     private final StockBusinessDao businessDao;
-
     private final StockBusinessSegmentDao segmentDao;
-
     private final StockCapitalPartyDao partyDao;
-
     private final StockCapitalHoldingDao holdingDao;
-
     private final StockAnnouncementDao announcementDao;
-
     private final StockSyncCheckpointDao checkpointDao;
-
     private final AkToolsClient akToolsClient;
-
     private final MinioClient minioClient;
-
     private final StockSyncProperties properties;
-
     private final AkToolsProperties akToolsProperties;
-
     private final HttpClient downloadClient;
-
     private final ExecutorService stockPool;
-
     private final ExecutorService fullSyncExecutor;
-
     private final AtomicReference<SyncSummary> lastSummary = new AtomicReference<>(new SyncSummary());
 
     public StockSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao stockDao,
@@ -519,10 +498,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             for (Stock stock : stocks) {
                 final String boardCode;
                 boardCode = SyncConstants.boardCodeOf(stock.code);
-
                 final String boardKey;
                 boardKey = key(stock.exchange, boardCode);
-
                 final StockBoard board;
                 board = boards.get(boardKey);
                 final long boardId;
@@ -605,10 +582,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final Map<String, Object> row;
         row = rows.getFirst();
-
         final String industryName;
         industryName = AkToolsRowReader.str(row, "所属行业", "行业", "所属行业板块");
-
         final StockCompany company;
         company = buildCompany(stock, row);
 
@@ -689,7 +664,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final List<Map<String, Object>> rows;
         rows = this.akToolsClient.stockIpoInfo(stock.code);
-
         final Map<String, Object> priceRow;
         priceRow = findIssuePriceRow(rows);
 
@@ -752,7 +726,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 _ -> this.candleDao.maxCandleDate(stock.id));
 
         final LocalDate start;
-
         if (max == null) {
             start = this.properties.sync.candleStartDate;
         } else {
@@ -764,7 +737,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
 
         final BigDecimal lastClose;
-
         if (max == null) {
             lastClose = null;
         } else {
@@ -781,7 +753,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final List<StockCandle> candles;
         candles = new ArrayList<>(rows.size());
-
         for (Map<String, Object> row : rows) {
             final LocalDate tradeDate;
             tradeDate = AkToolsRowReader.date(row, "日期", "交易日期", "date");
@@ -931,7 +902,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final List<Map<String, Object>> introRows;
         introRows = this.akToolsClient.mainBusiness(stock.code);
-
         final List<Map<String, Object>> segmentRows;
         segmentRows = this.akToolsClient.businessSegment(stock.code);
 
@@ -945,7 +915,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         if (!introRows.isEmpty()) {
             final Map<String, Object> row;
             row = introRows.get(0);
-
             final StockBusiness business;
             business = buildBusiness(stock, row);
 
@@ -958,7 +927,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final Set<String> keys;
         keys = this.segmentDao.querySegmentKeys(stock.id);
-
         final List<StockBusinessSegment> toSave;
         toSave = new ArrayList<>();
 
@@ -1066,7 +1034,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                              Map<String, Long> partyIds, Map<String, Stock> stocksByName) {
         final Set<String> keys;
         keys = this.holdingDao.queryHoldingKeys(stock.id);
-
         final List<StockCapitalHolding> toSave;
         toSave = new ArrayList<>();
 
@@ -1081,13 +1048,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             }
 
             rank++;
-
             final Long partyId;
             partyId = ensureParty(name, partyIds, stocksByName);
-
             final LocalDate reportDate;
             reportDate = defaultDate(AkToolsRowReader.date(row, "截至日期", "报告期", "报告日期"));
-
             final String holdingKey;
             holdingKey = StockKeys.holdingKey(partyId, HoldingType.TOP10, reportDate);
 
@@ -1112,10 +1076,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
             final LocalDate reportDate;
             reportDate = defaultDate(AkToolsRowReader.date(row, "变动日期", "截至日期", "报告期"));
-
             final BigDecimal shares;
             shares = tenThousandShares(AkToolsRowReader.decimal(row, "控股数量", "持股数量"));
-
             final BigDecimal ratio;
             ratio = AkToolsRowReader.decimal(row, "控股比例", "持股比例");
 
@@ -1227,7 +1189,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
             final Stock listed;
             listed = stocksByName.get(name);
-
             final StockCapitalParty party;
             party = buildParty(name, listed);
 
@@ -1537,7 +1498,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private Stock ensureStock(String code) {
         final Exchange exchange;
         exchange = SyncConstants.exchangeOf(code);
-
         final Stock existing;
         existing = this.transactionTemplate.executeSingle(true,
                 _ -> this.stockDao.findStock(exchange, code));
@@ -1548,7 +1508,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final String name;
         name = findStockName(code);
-
         final Stock stock;
         stock = buildStock(exchange, code, name);
 
@@ -1779,10 +1738,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final Matcher idMatcher;
         idMatcher = ANNOUNCEMENT_ID_PATTERN.matcher(detailUrl);
-
         final Matcher dateMatcher;
         dateMatcher = ANNOUNCEMENT_DATE_PATTERN.matcher(detailUrl);
-
         final String result;
         if (idMatcher.find() && dateMatcher.find()) {
             result = "http://static.cninfo.com.cn/finalpage/" + dateMatcher.group(1)
@@ -1804,10 +1761,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         try {
             final MessageDigest digest;
             digest = MessageDigest.getInstance("SHA-256");
-
             final byte[] hash;
             hash = digest.digest(bytes);
-
             final StringBuilder builder;
             builder = new StringBuilder(hash.length * 2);
 
@@ -1865,7 +1820,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
         final long id;
         id = checkpoint.id;
-
         final long resumeAfterId;
         final long doneBefore;
         if (checkpoint.status == SyncStatus.RUNNING || checkpoint.status == SyncStatus.FAILED) {
@@ -1911,13 +1865,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         // checkpoint.errorMsg is varchar(1000); a failed full-market phase can list thousands of codes.
         final String joined;
         joined = String.join(",", result.failedCodes);
-
         final String error;
         error = compact(joined, 1000);
-
         final long totalCount;
         totalCount = result.total + result.skipped;
-
         final long doneCount;
         doneCount = task.doneBefore + result.done;
 
@@ -1988,7 +1939,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// Runs pending stocks in id-ordered chunks; only a fully successful chunk advances the watermark.
     private void runPendingChunks(@Nullable TaskHandle task, List<Stock> pending, Consumer<Stock> action, PhaseResult result) {
         long done = 0L;
-
         long cursor;
         cursor = task == null ? 0L : task.resumeAfterId;
 
@@ -2001,10 +1951,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
             final int to;
             to = Math.min(from + STOCK_CHUNK_SIZE, pending.size());
-
             final List<Stock> chunk;
             chunk = pending.subList(from, to);
-
             final List<Callable<Boolean>> tasks;
             tasks = new ArrayList<>(chunk.size());
 
@@ -2098,11 +2046,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private static final class PhaseResult {
 
         long total;
-
         long done;
-
         long failed;
-
         /// Stocks skipped because the checkpoint watermark already covered them.
         long skipped;
 

@@ -24,19 +24,12 @@ import java.util.Map;
 public class HistoricalBackfillServiceImpl extends ArmyBaseService implements HistoricalBackfillService {
 
     private static final Logger LOG = LoggerFactory.getLogger(HistoricalBackfillServiceImpl.class);
-
     private final SyncPipelineService pipeline;
-
     private final StockDao stockDao;
-
     private final StockCompanyDao companyDao;
-
     private final StockCandleDao candleDao;
-
     private final StockBusinessDao businessDao;
-
     private final StockCapitalHoldingDao holdingDao;
-
     private final StockAnnouncementDao announcementDao;
 
     public HistoricalBackfillServiceImpl(TransactionTemplate transactionTemplate, SyncPipelineService pipeline,

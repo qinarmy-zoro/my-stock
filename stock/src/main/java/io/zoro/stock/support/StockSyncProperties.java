@@ -28,7 +28,6 @@ import java.time.LocalDate;
 public class StockSyncProperties {
 
     public Minio minio = new Minio();
-
     public Sync sync = new Sync();
 
     public Minio getMinio() {
@@ -54,13 +53,9 @@ public class StockSyncProperties {
     public static class Minio {
 
         public String endpoint = "http://127.0.0.1:9000";
-
         public String accessKey = "minioadmin";
-
         public String secretKey = "minioadmin123";
-
         public String bucket = "stock";
-
         public String pdfPrefix = "announcement";
 
         public String getEndpoint() {
@@ -118,9 +113,7 @@ public class StockSyncProperties {
     public static class Sync {
 
         public LocalDate candleStartDate = LocalDate.of(1990, 1, 1);
-
         public LocalDate announcementStartDate = LocalDate.of(1990, 1, 1);
-
         public boolean downloadPdf = true;
 
         public LocalDate getCandleStartDate() {

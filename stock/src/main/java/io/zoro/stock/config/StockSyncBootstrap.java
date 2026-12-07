@@ -26,13 +26,9 @@ import java.util.UUID;
 public class StockSyncBootstrap implements ApplicationRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSyncBootstrap.class);
-
     private final SyncPipelineService pipeline;
-
     private final IncrementalSyncService incrementalSyncService;
-
     private final HistoricalBackfillService historicalBackfillService;
-
     private final FieldRepairService fieldRepairService;
 
     /// When `false`, startup skips the three steps; manual endpoints stay available.

@@ -29,11 +29,8 @@ import java.util.Map;
 public abstract class AkToolsRowReader {
 
     private static final Logger LOG = LoggerFactory.getLogger(AkToolsRowReader.class);
-
     private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     private static final DateTimeFormatter DATE_TIME_MINUTE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private static final List<DateTimeFormatter> DATE_TIME_FORMATTERS =
@@ -105,7 +102,6 @@ public abstract class AkToolsRowReader {
                 .replace("股", "")
                 .replace("万元", "0000")
                 .trim();
-
         BigDecimal parsed;
         parsed = null;
 
@@ -178,7 +174,6 @@ public abstract class AkToolsRowReader {
 
         final String normalized;
         normalized = text.replace('/', '-').trim();
-
         LocalDateTime parsed;
         parsed = null;
 

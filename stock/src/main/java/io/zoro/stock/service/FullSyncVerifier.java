@@ -24,19 +24,12 @@ import java.util.function.Supplier;
 public class FullSyncVerifier {
 
     private final StockDao stockDao;
-
     private final StockCompanyDao companyDao;
-
     private final StockCandleDao candleDao;
-
     private final StockBusinessDao businessDao;
-
     private final StockCapitalHoldingDao holdingDao;
-
     private final StockAnnouncementDao announcementDao;
-
     private final StockSyncService stockSyncService;
-
     private final TransactionTemplate transactionTemplate;
 
     public FullSyncVerifier(TransactionTemplate transactionTemplate, StockDao stockDao, StockCompanyDao companyDao,
@@ -62,7 +55,6 @@ public class FullSyncVerifier {
 
         final SyncSummary summary;
         summary = this.stockSyncService.lastSummary();
-
         final boolean running;
         running = summary != null && summary.running;
 
@@ -177,16 +169,12 @@ public class FullSyncVerifier {
 
         final LocalDate min;
         min = this.candleDao.minCandleDate();
-
         final LocalDate max;
         max = this.candleDao.maxCandleDate();
-
         final String minText;
         minText = dateText(min);
-
         final String maxText;
         maxText = dateText(max);
-
         range.put("minTradeDate", minText);
         range.put("maxTradeDate", maxText);
         return range;

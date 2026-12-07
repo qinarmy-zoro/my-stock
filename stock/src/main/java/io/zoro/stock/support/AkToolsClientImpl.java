@@ -49,15 +49,10 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     /// CNINFO caps one disclosure query at about 3000 rows, so a saturated window must be split.
     private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
-
     private final AkToolsProperties properties;
-
     private final ObjectMapper objectMapper;
-
     private final HttpClient httpClient;
-
     private final Semaphore semaphore;
-
     private final AtomicLong lastRequestMillis = new AtomicLong(0L);
 
     public AkToolsClientImpl(AkToolsProperties properties) {
@@ -172,7 +167,6 @@ public class AkToolsClientImpl implements AkToolsClient {
         try {
             final String url;
             url = buildUrl(apiName, query);
-
             final HttpRequest request;
             request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(properties.readTimeout)
@@ -193,7 +187,6 @@ public class AkToolsClientImpl implements AkToolsClient {
     private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
         List<Map<String, Object>> rows;
         rows = null;
-
         String lastError;
         lastError = null;
 
@@ -216,7 +209,6 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// Send one request; retryable failures are returned, fatal failures are thrown.
     private FetchAttempt fetchOnce(String apiName, String url, HttpRequest request, int attempt) {
         throttle();
-
         FetchAttempt result;
 
         try {

@@ -28,9 +28,7 @@ import java.util.Map;
 public class StockSyncController {
 
     private final StockSyncService stockSyncService;
-
     private final SyncPipelineService pipeline;
-
     private final FullSyncVerifier fullSyncVerifier;
 
     public StockSyncController(StockSyncService stockSyncService, SyncPipelineService pipeline,
