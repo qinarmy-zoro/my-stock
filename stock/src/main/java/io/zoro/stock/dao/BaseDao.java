@@ -18,6 +18,6 @@ public interface BaseDao extends SyncBaseDao {
     ///
     /// @param domainList entities to insert; all elements must be the same entity type
     /// @param <T>        entity type
-    <T> void batchSaveWithOnConflictIgnore(List<T> domainList);
+    <T> void batchSaveWithOnConflictDoNothing(List<T> domainList);
 
 }

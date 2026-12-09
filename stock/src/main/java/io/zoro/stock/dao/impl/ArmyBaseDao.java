@@ -23,7 +23,7 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
 
 
     @Override
-    public <T> void batchSaveWithOnConflictIgnore(List<T> domainList) {
+    public <T> void batchSaveWithOnConflictDoNothing(List<T> domainList) {
         if (domainList.isEmpty()) {
             return;
         }
@@ -31,10 +31,8 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
         final SyncSession session;
         session = session();
 
-        @SuppressWarnings("unchecked") final Class<T> domainClass = (Class<T>) domainList.getFirst().getClass();
-
         final TableMeta<T> tableMeta;
-        tableMeta = session.tableMeta(domainClass);
+        tableMeta = tableMetaOf(session, domainList.getFirst());
 
         final Insert stmt;
         stmt = Postgres.singleInsert()
@@ -43,6 +41,7 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
                 .onConflict()
                 .doNothing()
                 .asInsert();
+
         session.update(stmt);
     }
 

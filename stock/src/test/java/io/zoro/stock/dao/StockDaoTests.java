@@ -1,11 +1,16 @@
 package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.Stock;
+import io.zoro.stock.domain.StockDelisted;
+import io.zoro.stock.domain.StockStatus;
+import io.zoro.stock.support.StockKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,12 +56,12 @@ public class StockDaoTests extends AbstractDaoTests {
         final Stock second;
         second = newStock(uniqueCode());
         second.name = "batch-second";
-        dao.batchSaveWithOnConflictIgnore(List.of(first, second));
+        dao.batchSaveWithOnConflictDoNothing(List.of(first, second));
 
         final Stock duplicate;
         duplicate = newStock(code);
         duplicate.name = "batch-duplicate";
-        dao.batchSaveWithOnConflictIgnore(List.of(duplicate));
+        dao.batchSaveWithOnConflictDoNothing(List.of(duplicate));
 
         final Stock saved;
         saved = dao.findStock(first.exchange, code);
@@ -77,6 +82,49 @@ public class StockDaoTests extends AbstractDaoTests {
         final boolean found;
         found = stocks.stream().anyMatch(item -> item.id == stock.id);
         assertTrue(found, "findAllWithIdSort must contain the inserted stock");
+    }
+
+    @Test
+    public void updateDelistedStatus(@Autowired StockDao dao,
+                                     @Autowired StockDelistedDao delistedDao) {
+        final Stock stock;
+        stock = newStock(uniqueCode());
+        stock.status = StockStatus.STOPT;
+        dao.save(stock);
+
+        final LocalDate delistingDate;
+        delistingDate = LocalDate.of(2024, 6, 3);
+        final StockDelisted delisted;
+        delisted = new StockDelisted();
+        delisted.exchange = stock.exchange;
+        delisted.code = stock.code;
+        delisted.name = stock.name;
+        delisted.delistingDate = delistingDate;
+        delistedDao.batchSaveWithOnConflictDoNothing(List.of(delisted));
+
+        dao.updateDelistedStatus();
+
+        final Stock updated;
+        updated = dao.findStock(stock.exchange, stock.code);
+        assertNotNull(updated);
+        assertEquals(StockStatus.DELISTED, updated.status);
+        assertEquals(delistingDate, updated.delistingDate);
+    }
+
+    @Test
+    public void queryStockMap(@Autowired StockDao dao) {
+        final Stock stock;
+        stock = newStock(uniqueCode());
+        dao.save(stock);
+
+        final Map<String, Stock> map;
+        map = dao.queryStockMap();
+        final Stock found;
+        found = map.get(StockKeys.stockKey(stock.exchange, stock.code));
+        assertNotNull(found, "queryStockMap must use exchange|code as key");
+        assertEquals(stock.id, found.id);
+        assertEquals(stock.code, found.code);
+        assertEquals(stock.name, found.name);
     }
 
     @Test

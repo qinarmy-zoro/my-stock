@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.SuspensionSource;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -258,6 +259,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         info.suspendReason = AkToolsRowReader.str(row, "停牌原因");
 
         info.market = AkToolsRowReader.str(row, "所属市场");
+        info.exchangeCode = exchangeOf(info.market);
         info.expectedResumeDate = AkToolsRowReader.date(row, "预计复牌时间");
 
         return info;
@@ -271,7 +273,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         info.source = SuspensionSource.BAIDU;
         info.code = AkToolsRowReader.str(row, "股票代码");
         info.name = AkToolsRowReader.str(row, "股票简称");
-        info.exchangeCode = AkToolsRowReader.str(row, "交易所代码");
+        info.exchangeCode = exchangeOf(AkToolsRowReader.str(row, "交易所代码"));
 
         info.suspendStartDate = AkToolsRowReader.date(row, "停牌时间");
         info.resumeDate = AkToolsRowReader.date(row, "复牌时间");
@@ -555,6 +557,25 @@ public class AkToolsClientImpl implements AkToolsClient {
         }
 
         return text.substring(0, 500) + "...";
+    }
+
+    /// @see AkToolsClientImpl#toEastmoneySuspensionInfo
+    /// @see AkToolsClientImpl#toBaiduSuspensionInfo
+    private static @Nullable Exchange exchangeOf(@Nullable String value) {
+        final Exchange exchange;
+        if (value == null || "NQ".equals(value)) {
+            exchange = null;
+        } else if ("SH".equals(value) || value.startsWith("上交所")) {
+            exchange = Exchange.SH;
+        } else if ("SZ".equals(value) || value.startsWith("深交所")) {
+            exchange = Exchange.SZ;
+        } else if ("BJ".equals(value) || value.startsWith("北交所")) {
+            exchange = Exchange.BJ;
+        } else {
+            exchange = null;
+        }
+
+        return exchange;
     }
 
     /// Outcome of one transport attempt; `error` is null on success.

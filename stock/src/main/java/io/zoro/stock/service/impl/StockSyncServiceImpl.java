@@ -5,9 +5,7 @@ import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.zoro.stock.dao.*;
 import io.zoro.stock.domain.*;
-import io.zoro.stock.service.StockSyncService;
-import io.zoro.stock.service.SyncPipelineService;
-import io.zoro.stock.service.SyncSummary;
+import io.zoro.stock.service.*;
 import io.zoro.stock.support.*;
 import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.Nullable;
@@ -85,6 +83,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     private final StockDao stockDao;
 
+    private final StockSuspensionService suspensionService;
+
+    private final StockDelistedService delistedService;
+
     private final StockBoardDao boardDao;
 
     private final StockIndustryDao industryDao;
@@ -122,6 +124,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     private final AtomicReference<SyncSummary> lastSummary = new AtomicReference<>(new SyncSummary());
 
     public StockSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao stockDao,
+                                StockSuspensionService suspensionService,
+                                StockDelistedService delistedService,
                                 StockBoardDao boardDao, StockIndustryDao industryDao,
                                 StockCandleDao candleDao, StockCompanyDao companyDao,
                                 StockBusinessDao businessDao, StockBusinessSegmentDao segmentDao,
@@ -132,6 +136,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         super(transactionTemplate);
 
         this.stockDao = stockDao;
+        this.suspensionService = suspensionService;
+        this.delistedService = delistedService;
         this.boardDao = boardDao;
         this.industryDao = industryDao;
         this.candleDao = candleDao;
@@ -239,42 +245,36 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     @Override
     public void syncAllStocks() {
-        final List<Stock> existing;
-        existing = allStocks();
+        insertNewStocks();
 
+        this.suspensionService.syncTodaySuspensions();
+        this.delistedService.syncDelistedStocks();
+
+        this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            this.stockDao.updateSuspensionStatus();
+            this.stockDao.updateDelistedStatus();
+        });
+    }
+
+
+    /// @see StockSyncServiceImpl#syncAllStocks
+    private void insertNewStocks() {
         final List<AkStockInfo> rows;
         rows = this.akToolsClient.stockList();
 
-        final Set<String> existingKeys;
-        existingKeys = new HashSet<>();
-        for (Stock stock : existing) {
-            existingKeys.add(key(stock.exchange, stock.code));
-        } // loop
-
         final List<Stock> toInsert;
-        toInsert = new ArrayList<>();
+        toInsert = new ArrayList<>(rows.size());
         for (AkStockInfo row : rows) {
             if (row.code == null || row.name == null) {
                 continue;
             }
 
-            final Exchange exchange;
-            exchange = row.exchange;
-            final String stockKey;
-            stockKey = key(exchange, row.code);
-            if (existingKeys.contains(stockKey)) {
-                continue;
-            }
-
-            final Stock stock;
-            stock = buildStock(row);
-            toInsert.add(stock);
-            existingKeys.add(stockKey);
+            toInsert.add(buildStock(row));
         } // loop
 
         if (!toInsert.isEmpty()) {
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                    _ -> this.stockDao.batchSaveWithOnConflictIgnore(toInsert));
+                    _ -> this.stockDao.batchSaveWithOnConflictDoNothing(toInsert));
         }
     }
 
@@ -506,12 +506,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             rows = this.akToolsClient.stockList();
 
             final Map<String, Stock> existing;
-            existing = new HashMap<>();
-
-            for (Stock stock : this.transactionTemplate.executeSingleNoNull(true,
-                    _ -> this.stockDao.findAllWithIdSort(Stock.class, true))) {
-                existing.put(key(stock.exchange, stock.code), stock);
-            } // loop
+            existing = this.transactionTemplate.executeSingleNoNull(true,
+                    _ -> this.stockDao.queryStockMap());
 
             final List<Stock> toInsert;
             toInsert = new ArrayList<>();
@@ -526,11 +522,11 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                     continue;
                 }
 
-                final Exchange exchange;
-                exchange = row.exchange;
+                final String stockKey;
+                stockKey = StockKeys.stockKey(row.exchange, code);
 
                 final Stock old;
-                old = existing.get(key(exchange, code));
+                old = existing.get(stockKey);
 
                 if (old == null) {
                     final Stock stock;
@@ -578,7 +574,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
             for (StockBoard board : this.transactionTemplate.executeSingleNoNull(true,
                     _ -> this.boardDao.findAll(StockBoard.class))) {
-                boards.put(key(board.exchange, board.code), board);
+                boards.put(StockKeys.stockKey(board.exchange, board.code), board);
             } // loop
 
             final List<Stock> stocks;
@@ -589,7 +585,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 final String boardCode;
                 boardCode = SyncConstants.boardCodeOf(stock.code);
                 final String boardKey;
-                boardKey = key(stock.exchange, boardCode);
+                boardKey = StockKeys.stockKey(stock.exchange, boardCode);
                 final StockBoard board;
                 board = boards.get(boardKey);
                 final long boardId;
@@ -2165,10 +2161,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /// @see StockSyncServiceImpl#syncAllStocks
     /// @see StockSyncServiceImpl#syncStockList
-    /// @see StockSyncServiceImpl#syncBoardPhase
-    private static String key(Exchange exchange, String code) {
-        return exchange.name() + "|" + code;
-    }
 
     /// Build the static CNINFO PDF url from an announcement detail page link.
     ///

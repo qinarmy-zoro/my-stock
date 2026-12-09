@@ -12,18 +12,22 @@ import java.time.LocalDate;
 /// Maps to `stock_db.stock_suspension`, merging the Eastmoney and Baidu
 /// suspension feeds into one table.
 ///
+/// ### Transient fields
+/// `code` / `name` / `exchange` are not columns. They are filled from the API row
+/// and used by the insert statement's scalar subquery to resolve `stock_id`.
+///
 /// ### Unique key
-/// `(source, code, suspend_start_date)` identifies one suspension event:
+/// `(source, stock_id, suspend_start_date)` identifies one suspension event:
 /// the same stock may suspend multiple times, but the same source cannot report
-/// two events for the same code and start date. The unique index lets
-/// [io.zoro.stock.dao.BaseDao#batchSaveWithOnConflictIgnore] skip duplicate
+/// two events for the same stock and start date. The unique index lets
+/// [io.zoro.stock.dao.BaseDao#batchSaveWithOnConflictDoNothing] skip duplicate
 /// re-fetches safely.
 ///
 /// @see SuspensionSource
 @Table(name = "stock_suspension",
         indexes = {
                 @Index(name = "${DEFAULT_VALUE}", unique = true,
-                        fieldList = {"source", "code", "suspendStartDate"}),
+                        fieldList = {"source", "stockId", "suspendStartDate"}),
         },
         comment = "停复牌信息")
 public class StockSuspension extends BaseDomain<StockSuspension> {
@@ -35,14 +39,9 @@ public class StockSuspension extends BaseDomain<StockSuspension> {
     @Column(notNull = true, updatable = false, precision = 20, comment = "数据来源")
     public SuspensionSource source;
 
-    @Column(notNull = true, updatable = false, precision = 20, comment = "股票代码")
-    public String code;
-
-    @Column(notNull = true, precision = 130, comment = "股票简称")
-    public String name;
-
-    @Column(precision = 20, comment = "交易所代码")
-    public @Nullable String exchangeCode;
+    /// 插入前为 `null`，由 DAO 的标量子查询按 `(exchange, code)` 填充。
+    @Column(notNull = true, updatable = false, comment = "股票 id")
+    public @Nullable Long stockId;
 
     @Column(notNull = true, updatable = false, comment = "停牌开始日期")
     public LocalDate suspendStartDate;
@@ -90,5 +89,16 @@ public class StockSuspension extends BaseDomain<StockSuspension> {
 
     @Column(precision = 10, comment = "是否跳过")
     public @Nullable String skipFlag;
+
+    /*################################## non-column fields ##################################*/
+
+    /// 股票代码，仅用于插入时定位 {@link #stockId}，不落库。
+    public String code;
+
+    /// 股票简称，仅用于构造记录，不落库。
+    public String name;
+
+    /// 交易所，仅用于插入时定位 {@link #stockId}，不落库。
+    public Exchange exchange;
 
 }

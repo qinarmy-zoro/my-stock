@@ -1,5 +1,6 @@
 package io.zoro.stock.support;
 
+import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.HoldingType;
 import io.zoro.stock.domain.SegmentType;
 
@@ -13,6 +14,11 @@ public abstract class StockKeys {
 
     private StockKeys() {
         throw new UnsupportedOperationException();
+    }
+
+    /// Build the stock lookup key: `exchange|code`.
+    public static String stockKey(Exchange exchange, String code) {
+        return exchange.name() + "|" + code;
     }
 
     /// Build the unique key aligned with `uk_stock_business_segment`.
