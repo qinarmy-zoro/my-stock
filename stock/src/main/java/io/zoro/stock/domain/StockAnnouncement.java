@@ -30,7 +30,7 @@ import java.time.LocalDateTime;
         comment = "公告 PDF 元数据")
 public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200970468"))
     @Column
     public long id;
 

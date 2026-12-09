@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
         comment = "主营介绍")
 public class StockBusiness extends BaseDomain<StockBusiness> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200968459"))
     @Column
     public long id;
 

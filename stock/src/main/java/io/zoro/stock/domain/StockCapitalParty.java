@@ -23,7 +23,7 @@ import io.army.mapping.TextType;
         comment = "资本方")
 public class StockCapitalParty extends BaseDomain<StockCapitalParty> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200971470"))
     @Column
     public long id;
 

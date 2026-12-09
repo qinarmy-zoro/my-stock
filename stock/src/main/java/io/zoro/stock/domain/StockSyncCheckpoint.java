@@ -25,7 +25,7 @@ import java.time.LocalDateTime;
         comment = "同步断点")
 public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200973474"))
     @Column
     public long id;
 

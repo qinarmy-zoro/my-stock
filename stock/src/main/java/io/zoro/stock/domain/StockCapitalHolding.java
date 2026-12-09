@@ -24,7 +24,7 @@ import java.time.LocalDate;
         comment = "资本方持股")
 public class StockCapitalHolding extends BaseDomain<StockCapitalHolding> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200972473"))
     @Column
     public long id;
 

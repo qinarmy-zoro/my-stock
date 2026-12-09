@@ -23,7 +23,7 @@ import java.time.LocalDate;
         comment = "主营构成")
 public class StockBusinessSegment extends BaseDomain<StockBusinessSegment> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200969464"))
     @Column
     public long id;
 
