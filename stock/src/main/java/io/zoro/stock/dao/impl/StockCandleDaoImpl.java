@@ -189,6 +189,9 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
     }
 
     /// Correlated `stock_id` subquery used by coverage checks.
+    ///
+    /// @see StockCandleDaoImpl#queryStocksMissing
+    /// @see StockCandleDaoImpl#querySampleMissingStockCodes
     private static SubQuery stockIdSubQuery() {
         return SQLs.subQuery()
                 .select(StockCandle_.stockId)
@@ -196,5 +199,4 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                 .where(StockCandle_.stockId.equal(Stock_.id))
                 .asQuery();
     }
-
 }

@@ -37,5 +37,4 @@ public class StockSyncCheckpointDaoImpl extends ArmyBaseDao implements StockSync
     public void updateCheckpointField(long id, String fieldName, Object fieldValue) {
         updateField(StockSyncCheckpoint.class, id, fieldName, fieldValue);
     }
-
 }

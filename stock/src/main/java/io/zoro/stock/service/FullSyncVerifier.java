@@ -24,12 +24,19 @@ import java.util.function.Supplier;
 public class FullSyncVerifier {
 
     private final StockDao stockDao;
+
     private final StockCompanyDao companyDao;
+
     private final StockCandleDao candleDao;
+
     private final StockBusinessDao businessDao;
+
     private final StockCapitalHoldingDao holdingDao;
+
     private final StockAnnouncementDao announcementDao;
+
     private final StockSyncService stockSyncService;
+
     private final TransactionTemplate transactionTemplate;
 
     public FullSyncVerifier(TransactionTemplate transactionTemplate, StockDao stockDao, StockCompanyDao companyDao,
@@ -77,6 +84,8 @@ public class FullSyncVerifier {
     }
 
     /// Collect table coverage and completeness into the report.
+    ///
+    /// @see FullSyncVerifier#verify
     private void fillCoverageReport(Map<String, Object> report, boolean running) {
         final long stocks;
         stocks = this.stockDao.rowCount(Stock.class);
@@ -134,6 +143,8 @@ public class FullSyncVerifier {
     }
 
     /// 统计单表覆盖的股票数、缺失股票数与缺失代码样例。
+    ///
+    /// @see FullSyncVerifier#fillCoverageReport
     private Map<String, Object> coverage(String label, long rows, long covered, long stocks,
                                          Supplier<List<String>> missingSampler) {
         final Map<String, Object> item;
@@ -151,6 +162,7 @@ public class FullSyncVerifier {
         return item;
     }
 
+    /// @see FullSyncVerifier#fillCoverageReport
     private Map<String, Object> announcementStats() {
         final Map<String, Object> stats;
         stats = new LinkedHashMap<>();
@@ -163,6 +175,7 @@ public class FullSyncVerifier {
         return stats;
     }
 
+    /// @see FullSyncVerifier#fillCoverageReport
     private Map<String, Object> candleRange() {
         final Map<String, Object> range;
         range = new LinkedHashMap<>();
@@ -180,6 +193,7 @@ public class FullSyncVerifier {
         return range;
     }
 
+    /// @see FullSyncVerifier#fillCoverageReport
     private static long number(Object value) {
         if (value instanceof Number number) {
             return number.longValue();
@@ -188,6 +202,7 @@ public class FullSyncVerifier {
         return 0L;
     }
 
+    /// @see FullSyncVerifier#candleRange
     private static @Nullable String dateText(@Nullable LocalDate date) {
         if (date == null) {
             return null;
@@ -196,9 +211,9 @@ public class FullSyncVerifier {
         return date.toString();
     }
 
+    /// @see FullSyncVerifier#fillCoverageReport
     @SuppressWarnings("unchecked")
     private static Map<String, Object> map(Object value) {
         return (Map<String, Object>) value;
     }
-
 }

@@ -88,6 +88,8 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
     }
 
     /// Correlated `stock_id` subquery used by coverage checks.
+    ///
+    /// @see StockCapitalHoldingDaoImpl#queryStocksMissing
     private static SubQuery stockIdSubQuery() {
         return SQLs.subQuery()
                 .select(StockCapitalHolding_.stockId)
@@ -95,5 +97,4 @@ public class StockCapitalHoldingDaoImpl extends ArmyBaseDao implements StockCapi
                 .where(StockCapitalHolding_.stockId.equal(Stock_.id))
                 .asQuery();
     }
-
 }

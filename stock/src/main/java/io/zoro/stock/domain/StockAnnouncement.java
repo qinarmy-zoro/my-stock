@@ -2,6 +2,7 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import io.army.mapping.TextType;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
@@ -29,14 +30,15 @@ import java.time.LocalDateTime;
         comment = "公告 PDF 元数据")
 public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200970468"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
     @Column(notNull = true, updatable = false, comment = "股票 id")
     public long stockId;
 
-    @Column(notNull = true, updatable = false, precision = 500, comment = "公告标题")
+    @Mapping(type = TextType.class)
+    @Column(notNull = true, updatable = false, comment = "公告标题")
     public String title;
 
     @Column(precision = 100, comment = "公告类型")
@@ -51,16 +53,19 @@ public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
     @Column(precision = 30, defaultValue = "'CNINFO'", comment = "数据来源")
     public String source;
 
-    @Column(precision = 1000, comment = "详情页地址")
+    @Mapping(type = TextType.class)
+    @Column(comment = "详情页地址")
     public String sourceUrl;
 
-    @Column(precision = 1000, comment = "PDF 直链")
+    @Mapping(type = TextType.class)
+    @Column(comment = "PDF 直链")
     public @Nullable String pdfUrl;
 
     @Column(precision = 63, defaultValue = "'stock'", comment = "MinIO 桶")
     public @Nullable String bucket;
 
-    @Column(precision = 500, comment = "MinIO 对象键")
+    @Mapping(type = TextType.class)
+    @Column(comment = "MinIO 对象键")
     public @Nullable String objectKey;
 
     @Column(precision = 100, comment = "对象 ETag")
@@ -78,7 +83,7 @@ public class StockAnnouncement extends BaseDomain<StockAnnouncement> {
     @Column(defaultValue = "0", comment = "重试次数")
     public int retryCount;
 
-    @Column(precision = 1000, comment = "失败原因")
+    @Mapping(type = TextType.class)
+    @Column(comment = "失败原因")
     public String failReason;
-
 }

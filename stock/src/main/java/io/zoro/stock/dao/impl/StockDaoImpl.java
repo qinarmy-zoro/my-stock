@@ -47,5 +47,4 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
 
         return session().queryObjectList(stmt, Stock::new);
     }
-
 }

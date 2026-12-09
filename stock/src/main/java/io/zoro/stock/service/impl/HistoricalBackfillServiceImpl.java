@@ -24,12 +24,19 @@ import java.util.Map;
 public class HistoricalBackfillServiceImpl extends ArmyBaseService implements HistoricalBackfillService {
 
     private static final Logger LOG = LoggerFactory.getLogger(HistoricalBackfillServiceImpl.class);
+
     private final SyncPipelineService pipeline;
+
     private final StockDao stockDao;
+
     private final StockCompanyDao companyDao;
+
     private final StockCandleDao candleDao;
+
     private final StockBusinessDao businessDao;
+
     private final StockCapitalHoldingDao holdingDao;
+
     private final StockAnnouncementDao announcementDao;
 
     public HistoricalBackfillServiceImpl(TransactionTemplate transactionTemplate, SyncPipelineService pipeline,
@@ -50,11 +57,6 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
     }
 
     @Override
-    protected StockDao getDao() {
-        return this.stockDao;
-    }
-
-    @Override
     public void run(SyncSummary summary) {
         final List<Stock> missing;
         missing = missingCoverage();
@@ -72,13 +74,23 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
         LOG.info("[step2] backfill done");
     }
 
+    /// @see io.army.spring.sync.ArmySyncBaseService#getDao
+    @Override
+    protected StockDao getDao() {
+        return this.stockDao;
+    }
+
     /// Union of stocks missing a company profile, candle, business intro, holding or announcement.
+    ///
+    /// @see HistoricalBackfillServiceImpl#run
     private List<Stock> missingCoverage() {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                 _ -> collectMissingCoverage());
     }
 
     /// Collect stocks missing a company profile, candle, business intro, holding or announcement.
+    ///
+    /// @see HistoricalBackfillServiceImpl#missingCoverage
     private List<Stock> collectMissingCoverage() {
         final Map<Long, Stock> merged;
         merged = new LinkedHashMap<>();
@@ -109,6 +121,8 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
     }
 
     /// Backfill the issue price for stocks whose coverage is complete but `issue_price` is null.
+    ///
+    /// @see HistoricalBackfillServiceImpl#run
     private void backfillIpoPrices(SyncSummary summary) {
         final List<Stock> missing;
         missing = this.transactionTemplate.executeSingleNoNull(true,
@@ -124,5 +138,4 @@ public class HistoricalBackfillServiceImpl extends ArmyBaseService implements Hi
 
         this.pipeline.runIpoPhase(missing, summary);
     }
-
 }

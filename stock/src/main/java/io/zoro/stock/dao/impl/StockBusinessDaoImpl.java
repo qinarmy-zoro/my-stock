@@ -106,6 +106,10 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
     }
 
     /// Correlated `stock_id` subquery used by coverage checks.
+    ///
+    /// @see StockBusinessDaoImpl#queryStocksWithBusinessData
+    /// @see StockBusinessDaoImpl#queryStocksMissing
+    /// @see StockBusinessDaoImpl#querySampleMissingStockCodes
     private static SubQuery stockIdSubQuery() {
         return SQLs.subQuery()
                 .select(StockBusiness_.stockId)
@@ -113,5 +117,4 @@ public class StockBusinessDaoImpl extends ArmyBaseDao implements StockBusinessDa
                 .where(StockBusiness_.stockId.equal(Stock_.id))
                 .asQuery();
     }
-
 }

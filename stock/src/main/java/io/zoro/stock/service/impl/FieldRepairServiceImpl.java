@@ -29,12 +29,19 @@ import java.util.Map;
 public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepairService {
 
     private static final Logger LOG = LoggerFactory.getLogger(FieldRepairServiceImpl.class);
+
     private static final String ALL = "ALL";
+
     private final StockCandleDao candleDao;
+
     private final StockCompanyDao companyDao;
+
     private final StockBusinessDao businessDao;
+
     private final StockBusinessSegmentDao segmentDao;
+
     private final StockSyncCheckpointDao checkpointDao;
+
     private final SyncPipelineService pipeline;
 
     public FieldRepairServiceImpl(TransactionTemplate transactionTemplate, StockCandleDao candleDao,
@@ -78,6 +85,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     /*################################## one-time mapping repair ##################################*/
 
+    /// @see FieldRepairServiceImpl#run
     private void runOneTimeMappingRepairs(SyncSummary summary) {
         long repaired = 0L;
 
@@ -111,6 +119,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         markRepairDone(repaired);
     }
 
+    /// @see FieldRepairServiceImpl#run
     private boolean isRepairDone() {
         final StockSyncCheckpoint checkpoint;
         checkpoint = this.transactionTemplate.executeSingle(true,
@@ -119,12 +128,15 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         return checkpoint != null && checkpoint.status == SyncStatus.DONE;
     }
 
+    /// @see FieldRepairServiceImpl#runOneTimeMappingRepairs
     private void markRepairDone(long doneCount) {
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
                 _ -> upsertRepairCheckpoint(doneCount));
     }
 
     /// Create or update the FIELD_REPAIR checkpoint as DONE.
+    ///
+    /// @see FieldRepairServiceImpl#markRepairDone
     private void upsertRepairCheckpoint(long doneCount) {
         final StockSyncCheckpoint existing;
         existing = this.checkpointDao.findCheckpoint(SyncTaskType.FIELD_REPAIR, ALL);
@@ -156,6 +168,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
     /*################################## recurring gap repair ##################################*/
 
+    /// @see FieldRepairServiceImpl#run
     private void repairCandleGaps(SyncSummary summary) {
         final List<Stock> gapStocks;
         gapStocks = this.transactionTemplate.executeSingleNoNull(true,
@@ -176,6 +189,7 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         this.pipeline.runCandlePhase(gapStocks, summary);
     }
 
+    /// @see FieldRepairServiceImpl#run
     private void repairCompanyNullFields(SyncSummary summary) {
         final List<Stock> companyStocks;
         companyStocks = this.transactionTemplate.executeSingleNoNull(true,
@@ -199,12 +213,16 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
     /*################################## helpers ##################################*/
 
     /// Union of stocks already carrying a business intro or business segment row.
+    ///
+    /// @see FieldRepairServiceImpl#runOneTimeMappingRepairs
     private List<Stock> businessStocks() {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, true,
                 _ -> collectBusinessStocks());
     }
 
     /// Collect stocks carrying a business intro or business segment row.
+    ///
+    /// @see FieldRepairServiceImpl#businessStocks
     private List<Stock> collectBusinessStocks() {
         final Map<Long, Stock> merged;
         merged = new LinkedHashMap<>();
@@ -222,6 +240,9 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
         return stocks;
     }
 
+    /// @see FieldRepairServiceImpl#runOneTimeMappingRepairs
+    /// @see FieldRepairServiceImpl#repairCandleGaps
+    /// @see FieldRepairServiceImpl#repairCompanyNullFields
     private static List<Long> stockIdsOf(List<Stock> stocks) {
         final List<Long> ids;
         ids = new ArrayList<>(stocks.size());
@@ -232,5 +253,4 @@ public class FieldRepairServiceImpl extends ArmyBaseService implements FieldRepa
 
         return ids;
     }
-
 }

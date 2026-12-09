@@ -16,7 +16,7 @@ import io.army.generator.snowflake.Snowflake8Generator;
         comment = "行业")
 public class StockIndustry extends BaseDomain<StockIndustry> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200966450"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
@@ -25,5 +25,4 @@ public class StockIndustry extends BaseDomain<StockIndustry> {
 
     @Column(precision = 30, defaultValue = "'CNINFO'", comment = "数据来源")
     public String source;
-
 }

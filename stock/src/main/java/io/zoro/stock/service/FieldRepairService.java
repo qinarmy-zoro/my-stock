@@ -14,6 +14,7 @@ package io.zoro.stock.service;
 public interface FieldRepairService extends BaseService {
 
     /// Execute step 3, appending repair results to {@code summary}.
+    ///
     void run(SyncSummary summary);
 
 }

@@ -11,5 +11,4 @@ public class StockIndustryDaoImpl extends ArmyBaseDao implements StockIndustryDa
     public StockIndustryDaoImpl(SyncSessionContext sessionContext) {
         super(sessionContext);
     }
-
 }

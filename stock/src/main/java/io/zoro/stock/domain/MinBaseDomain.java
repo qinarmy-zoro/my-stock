@@ -44,5 +44,4 @@ public abstract class MinBaseDomain<T extends MinBaseDomain<T>> implements Field
         this.createTime = createTime;
         return (T) this;
     }
-
 }

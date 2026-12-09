@@ -9,6 +9,7 @@ package io.zoro.stock.service;
 public interface IncrementalSyncService extends BaseService {
 
     /// Execute step 1, appending phase results to {@code summary}.
+    ///
     void run(SyncSummary summary);
 
 }

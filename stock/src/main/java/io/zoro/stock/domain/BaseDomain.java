@@ -45,5 +45,4 @@ public abstract class BaseDomain<T extends BaseDomain<T>> extends MinBaseDomain<
         this.version = version;
         return (T) this;
     }
-
 }

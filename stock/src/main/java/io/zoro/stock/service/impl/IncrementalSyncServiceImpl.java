@@ -22,7 +22,9 @@ import java.util.List;
 public class IncrementalSyncServiceImpl extends ArmyBaseService implements IncrementalSyncService {
 
     private static final Logger LOG = LoggerFactory.getLogger(IncrementalSyncServiceImpl.class);
+
     private final StockDao dao;
+
     private final SyncPipelineService pipeline;
 
     public IncrementalSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao dao,
@@ -55,5 +57,4 @@ public class IncrementalSyncServiceImpl extends ArmyBaseService implements Incre
 
         LOG.info("[step1] incremental sync done");
     }
-
 }

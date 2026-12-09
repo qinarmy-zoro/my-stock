@@ -16,6 +16,7 @@ public interface StockCandleDao extends BaseDao {
     @Nullable BigDecimal lastCandleClose(long stockId);
 
     /// Stocks whose latest candle (with at least two rows) is missing a derived field.
+    ///
     List<Stock> queryStocksWithCandleGap();
 
     /// Rescale historic candle turnover ratios from fraction to percent.
@@ -23,6 +24,7 @@ public interface StockCandleDao extends BaseDao {
     /// Series already stored as percentages are left untouched, so this never double-scales.
     ///
     /// @return affected rows
+    ///
     long rescaleCandleTurnoverRatio();
 
     @Nullable LocalDate minCandleDate();
@@ -30,6 +32,7 @@ public interface StockCandleDao extends BaseDao {
     @Nullable LocalDate maxCandleDate();
 
     /// Stocks that have no candle row at all.
+    ///
     List<Stock> queryStocksMissing();
 
     long countCoveredStocks();
@@ -37,6 +40,7 @@ public interface StockCandleDao extends BaseDao {
     List<String> querySampleMissingStockCodes(int limit);
 
     /// Bulk delete all candles of the given stocks.
+    ///
     void deleteByStocks(List<Long> stockIds);
 
 }

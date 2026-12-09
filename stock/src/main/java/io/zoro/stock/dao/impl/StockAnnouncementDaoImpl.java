@@ -139,6 +139,9 @@ public class StockAnnouncementDaoImpl extends ArmyBaseDao implements StockAnnoun
     }
 
     /// Correlated `stock_id` subquery used by coverage checks.
+    ///
+    /// @see StockAnnouncementDaoImpl#queryStocksMissing
+    /// @see StockAnnouncementDaoImpl#querySampleMissingStockCodes
     private static SubQuery stockIdSubQuery() {
         final SubQuery stmt;
         stmt = SQLs.subQuery()
@@ -148,5 +151,4 @@ public class StockAnnouncementDaoImpl extends ArmyBaseDao implements StockAnnoun
                 .asQuery();
         return stmt;
     }
-
 }

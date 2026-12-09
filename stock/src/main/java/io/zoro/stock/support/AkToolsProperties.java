@@ -24,9 +24,13 @@ import java.time.Duration;
 public class AkToolsProperties {
 
     public String baseUrl = "http://127.0.0.1:18080/api/public";
+
     public Duration connectTimeout = Duration.ofSeconds(10);
+
     public Duration readTimeout = Duration.ofSeconds(60);
+
     public int concurrency = 4;
+
     public long requestIntervalMs = 200L;
 
     public String getBaseUrl() {
@@ -78,5 +82,4 @@ public class AkToolsProperties {
     public void setRequestIntervalMs(long requestIntervalMs) {
         this.requestIntervalMs = requestIntervalMs;
     }
-
 }

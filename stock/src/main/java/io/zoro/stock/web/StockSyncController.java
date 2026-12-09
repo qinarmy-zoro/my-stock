@@ -28,7 +28,9 @@ import java.util.Map;
 public class StockSyncController {
 
     private final StockSyncService stockSyncService;
+
     private final SyncPipelineService pipeline;
+
     private final FullSyncVerifier fullSyncVerifier;
 
     public StockSyncController(StockSyncService stockSyncService, SyncPipelineService pipeline,
@@ -87,5 +89,4 @@ public class StockSyncController {
     public Map<String, Object> verify() {
         return this.fullSyncVerifier.verify();
     }
-
 }

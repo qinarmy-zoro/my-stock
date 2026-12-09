@@ -2,6 +2,7 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import io.army.mapping.TextType;
 import org.jspecify.annotations.Nullable;
 
 /// Domain entity representing a **main business introduction** (one row per stock).
@@ -16,26 +17,29 @@ import org.jspecify.annotations.Nullable;
         comment = "主营介绍")
 public class StockBusiness extends BaseDomain<StockBusiness> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200968459"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
     @Column(notNull = true, updatable = false, comment = "股票 id")
     public long stockId;
 
+    @Mapping(type = TextType.class)
     @Column(comment = "主营业务")
     public String mainBusiness;
 
-    @Column(precision = 1000, comment = "产品类型")
+    @Mapping(type = TextType.class)
+    @Column(comment = "产品类型")
     public String productType;
 
-    @Column(precision = 1000, comment = "产品名称")
+    @Mapping(type = TextType.class)
+    @Column(comment = "产品名称")
     public @Nullable String productName;
 
+    @Mapping(type = TextType.class)
     @Column(comment = "经营范围")
     public @Nullable String businessScope;
 
     @Column(precision = 30, defaultValue = "'THS'", comment = "数据来源")
     public @Nullable String source;
-
 }

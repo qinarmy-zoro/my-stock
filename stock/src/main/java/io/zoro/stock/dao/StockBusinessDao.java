@@ -12,9 +12,11 @@ public interface StockBusinessDao extends BaseDao {
     @Nullable StockBusiness findBusiness(long stockId);
 
     /// Stocks that already carry a business intro row.
+    ///
     List<Stock> queryStocksWithBusinessData();
 
     /// Stocks that have no business intro row.
+    ///
     List<Stock> queryStocksMissing();
 
     long countCoveredStocks();
@@ -22,6 +24,7 @@ public interface StockBusinessDao extends BaseDao {
     List<String> querySampleMissingStockCodes(int limit);
 
     /// Bulk delete business intro rows of the given stocks.
+    ///
     void deleteByStocks(List<Long> stockIds);
 
 }

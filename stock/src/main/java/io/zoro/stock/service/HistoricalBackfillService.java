@@ -9,6 +9,7 @@ package io.zoro.stock.service;
 public interface HistoricalBackfillService extends BaseService {
 
     /// Execute step 2, appending backfill results to {@code summary}.
+    ///
     void run(SyncSummary summary);
 
 }

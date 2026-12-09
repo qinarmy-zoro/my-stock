@@ -77,5 +77,4 @@ public class DataSourceConfiguration {
     public TransactionTemplate stockTransactionTemplate(ArmySyncLocalSessionTransactionManager manager) {
         return new DefaultArmyTransactionTemplate(manager, true);
     }
-
 }

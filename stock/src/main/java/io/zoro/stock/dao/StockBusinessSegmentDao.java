@@ -11,9 +11,11 @@ public interface StockBusinessSegmentDao extends BaseDao {
     Set<String> querySegmentKeys(long stockId);
 
     /// Stocks that already carry business segment rows.
+    ///
     List<Stock> queryStocksWithSegments();
 
     /// Bulk delete business segment rows of the given stocks.
+    ///
     void deleteByStocks(List<Long> stockIds);
 
 }

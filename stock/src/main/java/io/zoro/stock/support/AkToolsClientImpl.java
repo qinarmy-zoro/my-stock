@@ -3,11 +3,14 @@ package io.zoro.stock.support;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.zoro.stock.domain.Exchange;
+import io.zoro.stock.domain.SuspensionSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -49,10 +52,15 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     /// CNINFO caps one disclosure query at about 3000 rows, so a saturated window must be split.
     private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
+
     private final AkToolsProperties properties;
+
     private final ObjectMapper objectMapper;
+
     private final HttpClient httpClient;
+
     private final Semaphore semaphore;
+
     private final AtomicLong lastRequestMillis = new AtomicLong(0L);
 
     public AkToolsClientImpl(AkToolsProperties properties) {
@@ -67,8 +75,35 @@ public class AkToolsClientImpl implements AkToolsClient {
     /*################################## business api ##################################*/
 
     @Override
-    public List<Map<String, Object>> stockList() {
-        return getArray("stock_info_a_code_name", Map.of());
+    public List<AkStockInfo> stockList() {
+        final List<AkStockInfo> rows;
+        rows = new ArrayList<>(5888);
+        rows.addAll(fetchStockList("stock_info_sh_name_code", Map.of("symbol", "主板A股"), Exchange.SH));
+        rows.addAll(fetchStockList("stock_info_sh_name_code", Map.of("symbol", "科创板"), Exchange.SH));
+        rows.addAll(fetchStockList("stock_info_sz_name_code", Map.of("symbol", "A股列表"), Exchange.SZ));
+        rows.addAll(fetchStockList("stock_info_bj_name_code", Map.of(), Exchange.BJ));
+        return rows;
+    }
+
+    @Override
+    public List<AkDelistedStockInfo> delistedStocks() {
+        final List<AkDelistedStockInfo> rows;
+        rows = new ArrayList<>();
+        rows.addAll(fetchDelistedStocks("stock_info_sh_delist", Map.of("symbol", "全部"), Exchange.SH));
+        rows.addAll(fetchDelistedStocks("stock_info_sz_delist", Map.of("symbol", "终止上市公司"), Exchange.SZ));
+        return rows;
+    }
+
+    @Override
+    public List<AkSuspensionInfo> suspendedStocks(LocalDate date) {
+        final String dateText;
+        dateText = date.format(DateTimeFormatter.BASIC_ISO_DATE);
+
+        final List<AkSuspensionInfo> rows;
+        rows = new ArrayList<>();
+        rows.addAll(fetchEastmoneySuspensions(dateText));
+        rows.addAll(fetchBaiduSuspensions(dateText));
+        return rows;
     }
 
     @Override
@@ -122,6 +157,143 @@ public class AkToolsClientImpl implements AkToolsClient {
         return rows;
     }
 
+    /// @see AkToolsClientImpl#stockList
+    private List<AkStockInfo> fetchStockList(String apiName, Map<String, Object> query, Exchange exchange) {
+        return getArray(apiName, query).stream()
+                .map(row -> toStockInfo(row, exchange))
+                .toList();
+    }
+
+    /// @see AkToolsClientImpl#fetchStockList
+    private AkStockInfo toStockInfo(Map<String, Object> row, Exchange exchange) {
+        final AkStockInfo info;
+        info = new AkStockInfo();
+
+        info.exchange = exchange;
+        info.code = AkToolsRowReader.str(row, "证券代码", "A股代码");
+        info.name = AkToolsRowReader.str(row, "证券简称", "A股简称");
+
+        info.securityFullName = AkToolsRowReader.str(row, "证券全称");
+        info.companyShortName = AkToolsRowReader.str(row, "公司简称");
+        info.companyFullName = AkToolsRowReader.str(row, "公司全称", "证券全称");
+        info.board = AkToolsRowReader.str(row, "板块");
+
+        info.listingDate = AkToolsRowReader.date(row, "上市日期", "A股上市日期");
+
+        final BigDecimal totalShares;
+        totalShares = AkToolsRowReader.decimal(row, "总股本", "A股总股本");
+        if (totalShares != null) {
+            info.totalShares = totalShares.longValue();
+        }
+
+        final BigDecimal floatingShares;
+        floatingShares = AkToolsRowReader.decimal(row, "流通股本", "A股流通股本");
+        if (floatingShares != null) {
+            info.floatingShares = floatingShares.longValue();
+        }
+
+        info.industry = AkToolsRowReader.str(row, "所属行业");
+        info.area = AkToolsRowReader.str(row, "地区");
+        info.reportDate = AkToolsRowReader.date(row, "报告日期");
+
+        return info;
+    }
+
+    /// @see AkToolsClientImpl#delistedStocks
+    private List<AkDelistedStockInfo> fetchDelistedStocks(String apiName, Map<String, Object> query,
+                                                          Exchange exchange) {
+        return getArray(apiName, query).stream()
+                .map(row -> toDelistedStockInfo(row, exchange))
+                .toList();
+    }
+
+    /// @see AkToolsClientImpl#fetchDelistedStocks
+    private AkDelistedStockInfo toDelistedStockInfo(Map<String, Object> row, Exchange exchange) {
+        final AkDelistedStockInfo info;
+        info = new AkDelistedStockInfo();
+
+        info.exchange = exchange;
+        info.code = AkToolsRowReader.str(row, "公司代码", "证券代码");
+        info.name = AkToolsRowReader.str(row, "公司简称", "证券简称");
+
+        info.listingDate = AkToolsRowReader.date(row, "上市日期");
+        info.delistingDate = AkToolsRowReader.date(row, "暂停上市日期", "终止上市日期");
+
+        return info;
+    }
+
+    /// @see AkToolsClientImpl#suspendedStocks
+    private List<AkSuspensionInfo> fetchEastmoneySuspensions(String dateText) {
+        return getArray("stock_tfp_em", Map.of("date", dateText)).stream()
+                .map(this::toEastmoneySuspensionInfo)
+                .toList();
+    }
+
+    /// @see AkToolsClientImpl#suspendedStocks
+    private List<AkSuspensionInfo> fetchBaiduSuspensions(String dateText) {
+        return getArray("stock_calendar_suspend_baidu", Map.of("date", dateText)).stream()
+                .map(this::toBaiduSuspensionInfo)
+                .toList();
+    }
+
+    /// @see AkToolsClientImpl#fetchEastmoneySuspensions
+    private AkSuspensionInfo toEastmoneySuspensionInfo(Map<String, Object> row) {
+        final AkSuspensionInfo info;
+        info = new AkSuspensionInfo();
+
+        info.source = SuspensionSource.EASTMONEY;
+
+        final BigDecimal sequence;
+        sequence = AkToolsRowReader.decimal(row, "序号");
+        if (sequence != null) {
+            info.sequence = sequence.longValue();
+        }
+
+        info.code = AkToolsRowReader.str(row, "代码");
+        info.name = AkToolsRowReader.str(row, "名称");
+
+        info.suspendStartDate = AkToolsRowReader.date(row, "停牌时间");
+        info.suspendEndDate = AkToolsRowReader.date(row, "停牌截止时间");
+        info.suspendPeriod = AkToolsRowReader.str(row, "停牌期限");
+        info.suspendReason = AkToolsRowReader.str(row, "停牌原因");
+
+        info.market = AkToolsRowReader.str(row, "所属市场");
+        info.expectedResumeDate = AkToolsRowReader.date(row, "预计复牌时间");
+
+        return info;
+    }
+
+    /// @see AkToolsClientImpl#fetchBaiduSuspensions
+    private AkSuspensionInfo toBaiduSuspensionInfo(Map<String, Object> row) {
+        final AkSuspensionInfo info;
+        info = new AkSuspensionInfo();
+
+        info.source = SuspensionSource.BAIDU;
+        info.code = AkToolsRowReader.str(row, "股票代码");
+        info.name = AkToolsRowReader.str(row, "股票简称");
+        info.exchangeCode = AkToolsRowReader.str(row, "交易所代码");
+
+        info.suspendStartDate = AkToolsRowReader.date(row, "停牌时间");
+        info.resumeDate = AkToolsRowReader.date(row, "复牌时间");
+        info.suspendDescription = AkToolsRowReader.str(row, "停牌事项说明");
+
+        final BigDecimal marketValue;
+        marketValue = AkToolsRowReader.decimal(row, "市值");
+        if (marketValue != null) {
+            info.marketValue = marketValue.longValue();
+        }
+
+        info.announcementDate = AkToolsRowReader.date(row, "公告日期");
+        info.announcementTime = AkToolsRowReader.str(row, "公告时间");
+        info.securityType = AkToolsRowReader.str(row, "证券类型");
+        info.marketType = AkToolsRowReader.str(row, "市场类型");
+        info.skip = AkToolsRowReader.str(row, "是否跳过");
+
+        return info;
+    }
+
+    /// @see AkToolsClientImpl#announcements
+    /// @see AkToolsClientImpl#collectAnnouncements
     private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
                                       List<Map<String, Object>> rows) {
         final Map<String, Object> query;
@@ -161,6 +333,12 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// @param apiName akshare 接口名（相对路径）
     /// @param query   查询参数，可为 `null`
     /// @return 解析后的行列表，永不为 `null`
+    ///
+    /// @see AkToolsClientImpl#dailyCandle
+    /// @see AkToolsClientImpl#companyProfile
+    /// @see AkToolsClientImpl#stockIpoInfo
+    /// @see AkToolsClientImpl#mainBusiness
+    /// @see AkToolsClientImpl#businessSegment
     private List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
         semaphore.acquireUninterruptibly();
 
@@ -184,6 +362,8 @@ public class AkToolsClientImpl implements AkToolsClient {
     ///
     /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
     /// is usually momentary; without retries a full-market pass loses most stocks.
+    ///
+    /// @see AkToolsClientImpl#getArray
     private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
         List<Map<String, Object>> rows;
         rows = null;
@@ -207,6 +387,8 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     /// Send one request; retryable failures are returned, fatal failures are thrown.
+    ///
+    /// @see AkToolsClientImpl#fetchArray
     private FetchAttempt fetchOnce(String apiName, String url, HttpRequest request, int attempt) {
         throttle();
         FetchAttempt result;
@@ -245,11 +427,9 @@ public class AkToolsClientImpl implements AkToolsClient {
         return result;
     }
 
-    /// Outcome of one transport attempt; `error` is null on success.
-    private record FetchAttempt(List<Map<String, Object>> rows, String error) {
-    }
-
     /// Parses one response body into flat rows.
+    ///
+    /// @see AkToolsClientImpl#fetchOnce
     private List<Map<String, Object>> parseArray(String apiName, String body) {
         if (body == null || body.isBlank()) {
             return List.of();
@@ -279,26 +459,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         return parsed;
     }
 
-    /// Sleeps before the next attempt; the last attempt returns immediately.
-    private static void backoff(int attempt, String reason) {
-        if (attempt >= MAX_ATTEMPTS) {
-            return;
-        }
-
-        final long delay;
-        delay = RETRY_BASE_MILLIS << (attempt - 1);
-
-        LOG.warn("AKTools request failed (attempt {}/{}): {}, retrying in {} ms",
-
-                attempt, MAX_ATTEMPTS, reason, delay);
-
-        try {
-            Thread.sleep(delay);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
+    /// @see AkToolsClientImpl#fetchOnce
     private void throttle() {
         final long interval;
         interval = properties.requestIntervalMs;
@@ -327,6 +488,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         lastRequestMillis.set(System.currentTimeMillis());
     }
 
+    /// @see AkToolsClientImpl#getArray
     private String buildUrl(String apiName, Map<String, Object> query) {
         final StringBuilder url;
         url = new StringBuilder(properties.baseUrl);
@@ -359,6 +521,30 @@ public class AkToolsClientImpl implements AkToolsClient {
         return url.toString();
     }
 
+    /// Sleeps before the next attempt; the last attempt returns immediately.
+    ///
+    /// @see AkToolsClientImpl#fetchOnce
+    private static void backoff(int attempt, String reason) {
+        if (attempt >= MAX_ATTEMPTS) {
+            return;
+        }
+
+        final long delay;
+        delay = RETRY_BASE_MILLIS << (attempt - 1);
+
+        LOG.warn("AKTools request failed (attempt {}/{}): {}, retrying in {} ms",
+
+                attempt, MAX_ATTEMPTS, reason, delay);
+
+        try {
+            Thread.sleep(delay);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /// @see AkToolsClientImpl#fetchOnce
+    /// @see AkToolsClientImpl#parseArray
     private static String truncate(String text) {
         if (text == null) {
             return "";
@@ -371,4 +557,9 @@ public class AkToolsClientImpl implements AkToolsClient {
         return text.substring(0, 500) + "...";
     }
 
+    /// Outcome of one transport attempt; `error` is null on success.
+    ///
+    /// @see AkToolsClientImpl#fetchOnce
+    private record FetchAttempt(List<Map<String, Object>> rows, String error) {
+    }
 }

@@ -57,7 +57,9 @@ import java.util.regex.Pattern;
 public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService, SyncPipelineService {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSyncServiceImpl.class);
+
     private static final String ALL = "ALL";
+
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /// Extract the announcement id from a CNINFO detail url.
@@ -80,24 +82,43 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /// PDF transfer batch size used by the automatic repair pass.
     private static final int PDF_REPAIR_BATCH_SIZE = 200;
+
     private final StockDao stockDao;
+
     private final StockBoardDao boardDao;
+
     private final StockIndustryDao industryDao;
+
     private final StockCandleDao candleDao;
+
     private final StockCompanyDao companyDao;
+
     private final StockBusinessDao businessDao;
+
     private final StockBusinessSegmentDao segmentDao;
+
     private final StockCapitalPartyDao partyDao;
+
     private final StockCapitalHoldingDao holdingDao;
+
     private final StockAnnouncementDao announcementDao;
+
     private final StockSyncCheckpointDao checkpointDao;
+
     private final AkToolsClient akToolsClient;
+
     private final MinioClient minioClient;
+
     private final StockSyncProperties properties;
+
     private final AkToolsProperties akToolsProperties;
+
     private final HttpClient downloadClient;
+
     private final ExecutorService stockPool;
+
     private final ExecutorService fullSyncExecutor;
+
     private final AtomicReference<SyncSummary> lastSummary = new AtomicReference<>(new SyncSummary());
 
     public StockSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao stockDao,
@@ -177,41 +198,6 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return taskId;
     }
 
-    /// Announcement-only line: no company / candle / business / capital phases, so the whole
-    /// market finishes in the time of one announcement query per stock. PDFs are **not**
-    /// transferred here; they are drained separately through the PDF endpoint.
-    private void runAnnouncementRepair(String taskId, int days) {
-        final SyncSummary summary;
-        summary = newSummary("ANNOUNCEMENT_REPAIR");
-
-        summary.taskId = taskId;
-        summary.running = true;
-        summary.startedTime = LocalDateTime.now();
-        this.lastSummary.set(summary);
-
-        try {
-            final PhaseResult result;
-            result = fetchRecentAnnouncements(days);
-
-            summary.total = result.total + result.skipped;
-            summary.failed = result.failed;
-            summary.succeeded = summary.total - summary.failed;
-            summary.message = "done";
-
-            LOG.info("announcement repair finished, total={} succeeded={} failed={}",
-
-                    summary.total, summary.succeeded, summary.failed);
-        } catch (Exception e) {
-            summary.message = e.getMessage();
-
-            LOG.error("announcement repair failed", e);
-        } finally {
-            summary.running = false;
-            summary.finishedTime = LocalDateTime.now();
-            this.lastSummary.set(summary);
-        }
-    }
-
     @Override
     public SyncSummary syncOneStock(String code) {
         final SyncSummary summary;
@@ -249,6 +235,47 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
 
         return summary;
+    }
+
+    @Override
+    public void syncAllStocks() {
+        final List<Stock> existing;
+        existing = allStocks();
+
+        final List<AkStockInfo> rows;
+        rows = this.akToolsClient.stockList();
+
+        final Set<String> existingKeys;
+        existingKeys = new HashSet<>();
+        for (Stock stock : existing) {
+            existingKeys.add(key(stock.exchange, stock.code));
+        } // loop
+
+        final List<Stock> toInsert;
+        toInsert = new ArrayList<>();
+        for (AkStockInfo row : rows) {
+            if (row.code == null || row.name == null) {
+                continue;
+            }
+
+            final Exchange exchange;
+            exchange = row.exchange;
+            final String stockKey;
+            stockKey = key(exchange, row.code);
+            if (existingKeys.contains(stockKey)) {
+                continue;
+            }
+
+            final Stock stock;
+            stock = buildStock(row);
+            toInsert.add(stock);
+            existingKeys.add(stockKey);
+        } // loop
+
+        if (!toInsert.isEmpty()) {
+            this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
+                    _ -> this.stockDao.batchSaveWithOnConflictIgnore(toInsert));
+        }
     }
 
     @Override
@@ -326,8 +353,60 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         this.fullSyncExecutor.submit(task);
     }
 
+    /// Re-fetch the last `days` days of announcements for every stock, then retry failed PDFs.
+    ///
+    /// ### Idempotency
+    /// Inserts are deduplicated by `announcement_key`, so re-running the repair stores nothing twice;
+    /// PDF transfer picks up `PENDING` rows plus `FAILED` rows below `MAX_PDF_RETRY`.
+    @Override
+    public void repairRecentAnnouncements(int days) {
+        final PhaseResult result;
+        result = fetchRecentAnnouncements(days);
+        downloadPdfs(PDF_REPAIR_BATCH_SIZE);
+
+        LOG.info("[announcement] repair finished, succeeded={}, failed={}", result.done, result.failed);
+    }
+
+    /// Announcement-only line: no company / candle / business / capital phases, so the whole
+    /// market finishes in the time of one announcement query per stock. PDFs are **not**
+    /// transferred here; they are drained separately through the PDF endpoint.
+    ///
+    /// @see StockSyncServiceImpl#startAnnouncementRepair
+    private void runAnnouncementRepair(String taskId, int days) {
+        final SyncSummary summary;
+        summary = newSummary("ANNOUNCEMENT_REPAIR");
+
+        summary.taskId = taskId;
+        summary.running = true;
+        summary.startedTime = LocalDateTime.now();
+        this.lastSummary.set(summary);
+
+        try {
+            final PhaseResult result;
+            result = fetchRecentAnnouncements(days);
+
+            summary.total = result.total + result.skipped;
+            summary.failed = result.failed;
+            summary.succeeded = summary.total - summary.failed;
+            summary.message = "done";
+
+            LOG.info("announcement repair finished, total={} succeeded={} failed={}",
+
+                    summary.total, summary.succeeded, summary.failed);
+        } catch (Exception e) {
+            summary.message = e.getMessage();
+
+            LOG.error("announcement repair failed", e);
+        } finally {
+            summary.running = false;
+            summary.finishedTime = LocalDateTime.now();
+            this.lastSummary.set(summary);
+        }
+    }
+
     /*################################## full sync ##################################*/
 
+    /// @see StockSyncServiceImpl#startFullSync
     private void runFullSync(String taskId) {
         final SyncSummary summary;
         summary = newSummary("FULL");
@@ -374,6 +453,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runAnnouncementRepair
+    /// @see StockSyncServiceImpl#runFullSync
     private SyncSummary newSummary(String mode) {
         final SyncSummary summary;
         summary = new SyncSummary();
@@ -383,12 +465,15 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return summary;
     }
 
+    /// @see StockSyncServiceImpl#runFullSync
     private void collectTableCounts(SyncSummary summary) {
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, true,
                 _ -> recordTableCounts(summary));
     }
 
     /// Record current row counts for every persisted table.
+    ///
+    /// @see StockSyncServiceImpl#collectTableCounts
     private void recordTableCounts(SyncSummary summary) {
 
         summary.tableCounts.put("stock", this.stockDao.rowCount(Stock.class));
@@ -408,6 +493,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## phase: stock list ##################################*/
 
+    /// @see StockSyncServiceImpl#syncMarketListAndBoard
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncStockList(SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.STOCK_LIST);
@@ -415,7 +502,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         PhaseResult result = new PhaseResult();
 
         try {
-            final List<Map<String, Object>> rows;
+            final List<AkStockInfo> rows;
             rows = this.akToolsClient.stockList();
 
             final Map<String, Stock> existing;
@@ -429,25 +516,26 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             final List<Stock> toInsert;
             toInsert = new ArrayList<>();
 
-            for (Map<String, Object> row : rows) {
+            for (AkStockInfo row : rows) {
                 final String code;
-                code = AkToolsRowReader.str(row, "code", "股票代码", "证券代码", "代码");
-
+                code = row.code;
                 final String name;
-                name = AkToolsRowReader.str(row, "name", "股票简称", "证券简称", "名称");
+                name = row.name;
 
                 if (code == null || name == null || code.length() < 5) {
                     continue;
                 }
 
                 final Exchange exchange;
-                exchange = SyncConstants.exchangeOf(code);
+                exchange = row.exchange;
 
                 final Stock old;
                 old = existing.get(key(exchange, code));
 
                 if (old == null) {
-                    toInsert.add(buildStock(exchange, code, name));
+                    final Stock stock;
+                    stock = buildStock(row);
+                    toInsert.add(stock);
                 } else if (!name.equals(old.name)) {
                     this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
                             _ -> this.stockDao.updateField(Stock.class, old.id, "name", name));
@@ -475,6 +563,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## phase: board ##################################*/
 
+    /// @see StockSyncServiceImpl#syncMarketListAndBoard
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncBoardPhase(SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.BOARD);
@@ -538,6 +628,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## phase: company + industry ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runCompanyPhase
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncCompanyPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.COMPANY);
@@ -563,6 +657,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's company profile and industry mapping.
+    ///
+    /// @see StockSyncServiceImpl#syncCompanyPhase
     private void syncCompany(Stock stock, Map<String, Long> industryIds, AtomicLong industryCount) {
         // Incremental: a stock whose profile is already stored must not be requested again.
         final StockCompany stored;
@@ -604,6 +700,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persist one company profile and its stock-level references.
+    ///
+    /// @see StockSyncServiceImpl#syncCompany
     private void saveCompany(Stock stock, StockCompany company, @Nullable Long industryId) {
         this.companyDao.save(company);
 
@@ -620,6 +718,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
+    /// @see StockSyncServiceImpl#syncCompany
     private Long ensureIndustry(String name, Map<String, Long> industryIds) {
         Long id;
         id = industryIds.get(name);
@@ -648,6 +747,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## phase: ipo ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runIpoPhase
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncIpoPhase(List<Stock> stocks, SyncSummary summary) {
         final PhaseResult result;
         result = forEachStock(stocks, this::syncIpo);
@@ -656,6 +759,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's IPO issue price.
+    /// @see StockSyncServiceImpl#syncIpoPhase
     private void syncIpo(Stock stock) {
         // Incremental: a stock whose issue price is already stored must not be requested again.
         if (stock.issuePrice != null) {
@@ -682,29 +786,12 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
                 _ -> this.stockDao.updateField(Stock.class, stock.id, "issuePrice", issuePrice));
     }
 
-    /// Find the IPO row whose item name starts with 发行价.
-    private static Map<String, Object> findIssuePriceRow(List<Map<String, Object>> rows) {
-        Map<String, Object> result;
-        result = null;
-
-        for (Map<String, Object> row : rows) {
-            if (result != null) {
-                break;
-            }
-
-            final String item;
-            item = AkToolsRowReader.str(row, "item", "项目");
-
-            if (item != null && item.startsWith("发行价")) {
-                result = row;
-            }
-        } // loop
-
-        return result;
-    }
-
     /*################################## phase: candle ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runCandlePhase
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncCandlePhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.CANDLE);
@@ -720,6 +807,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's daily candles since the last stored date.
+    ///
+    /// @see StockSyncServiceImpl#syncCandlePhase
     private void syncCandles(Stock stock, LocalDate today) {
         final LocalDate max;
         max = this.transactionTemplate.executeSingle(true,
@@ -776,107 +865,20 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Save candles in bind-parameter-safe chunks.
+    ///
+    /// @see StockSyncServiceImpl#syncCandles
     private void saveCandles(List<StockCandle> candles) {
         for (int from = 0; from < candles.size(); from += CANDLE_BATCH_SIZE) {
             this.candleDao.batchSave(candles.subList(from, Math.min(from + CANDLE_BATCH_SIZE, candles.size())));
         } // loop
     }
 
-    /// Build one daily candle from one AKTools row.
-    private static StockCandle buildCandle(Stock stock, LocalDate tradeDate, Map<String, Object> row) {
-        final StockCandle candle;
-        candle = new StockCandle();
-
-        candle.stockId = stock.id;
-        candle.tradeDate = tradeDate;
-        candle.adjustType = AdjustType.QFQ;
-        candle.open = AkToolsRowReader.decimal(row, "开盘", "开盘价", "open");
-
-        candle.high = AkToolsRowReader.decimal(row, "最高", "最高价", "high");
-        candle.low = AkToolsRowReader.decimal(row, "最低", "最低价", "low");
-        candle.close = AkToolsRowReader.decimal(row, "收盘", "收盘价", "close");
-        candle.prevClose = AkToolsRowReader.decimal(row, "昨收", "昨日收盘");
-
-        candle.volume = AkToolsRowReader.decimal(row, "成交量", "volume");
-        candle.amount = AkToolsRowReader.decimal(row, "成交额", "amount");
-        candle.amplitude = AkToolsRowReader.decimal(row, "振幅");
-        candle.chgPct = AkToolsRowReader.decimal(row, "涨跌幅");
-
-        candle.changeAmount = AkToolsRowReader.decimal(row, "涨跌额");
-        candle.turnoverRate = normalizeTurnover(row);
-
-        return candle;
-    }
-
-    /// Tencent K-line rows carry no prev-close/change columns; derive them from the previous close.
-    private static void fillDerivedFields(List<StockCandle> candles, BigDecimal baseClose) {
-        BigDecimal previous;
-        previous = baseClose;
-        BigDecimal currentBase;
-
-        for (StockCandle candle : candles) {
-            currentBase = previous;
-
-            if (candle.close != null) {
-                previous = candle.close;
-            }
-
-            if (candle.prevClose != null || currentBase == null) {
-                continue;
-            }
-
-            candle.prevClose = currentBase;
-
-            if (candle.close == null) {
-                continue;
-            }
-
-            candle.changeAmount = candle.close.subtract(currentBase);
-
-            if (currentBase.signum() == 0) {
-                continue;
-            }
-
-            candle.chgPct = candle.changeAmount.multiply(HUNDRED)
-                    .divide(currentBase, 3, RoundingMode.HALF_UP);
-
-            if (candle.high == null || candle.low == null) {
-                continue;
-            }
-
-            candle.amplitude = candle.high.subtract(candle.low).multiply(HUNDRED)
-                    .divide(currentBase, 3, RoundingMode.HALF_UP);
-        } // loop
-    }
-
-    /// Normalize turnover into a **percentage** regardless of the provider's representation.
-    ///
-    /// Tencent `stock_zh_a_hist_tx` reports `turnover` as a ratio (0.0037 = 0.37 %), while
-    /// Eastmoney's `换手率` column already carries a percentage. Scale only the ratio form
-    /// (detected by the presence of the `turnover` key and absence of `换手率`) so the stored
-    /// `turnover_rate` is always a percentage.
-    private static @Nullable BigDecimal normalizeTurnover(Map<String, Object> row) {
-        final BigDecimal value;
-        value = AkToolsRowReader.decimal(row, "换手率", "turnover");
-
-        if (value == null) {
-            return null;
-        }
-
-        final boolean ratio;
-        ratio = row.containsKey("turnover") && !row.containsKey("换手率");
-        final BigDecimal result;
-        if (ratio) {
-            result = value.multiply(HUNDRED);
-        } else {
-            result = value;
-        }
-
-        return result;
-    }
-
     /*################################## phase: business ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runBusinessPhase
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncBusinessPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.BUSINESS);
@@ -889,6 +891,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's business intro and segments.
+    /// @see StockSyncServiceImpl#syncBusinessPhase
     private void syncBusiness(Stock stock) {
         // Incremental: skip stocks whose business intro or segments are already stored.
         final boolean stored;
@@ -910,11 +913,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persist one stock's business intro and segments.
+    ///
+    /// @see StockSyncServiceImpl#syncBusiness
     private void saveBusiness(Stock stock, List<Map<String, Object>> introRows,
                               List<Map<String, Object>> segmentRows) {
         if (!introRows.isEmpty()) {
             final Map<String, Object> row;
-            row = introRows.get(0);
+            row = introRows.getFirst();
             final StockBusiness business;
             business = buildBusiness(stock, row);
 
@@ -972,6 +977,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## phase: capital ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncCapitalPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.CAPITAL);
@@ -1003,6 +1011,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's top-ten and controller holdings.
+    ///
+    /// @see StockSyncServiceImpl#syncCapitalPhase
     private void syncCapital(Stock stock, Map<String, Long> partyIds, Map<String, Stock> stocksByName,
                              Map<String, List<Map<String, Object>>> controlRowsByCode) {
         // Incremental: skip stocks that already have holder rows.
@@ -1029,6 +1039,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persist one stock's top-ten and controller holdings.
+    ///
+    /// @see StockSyncServiceImpl#syncCapital
     private void saveCapital(Stock stock, List<Map<String, Object>> mainRows,
                              List<Map<String, Object>> controlRows,
                              Map<String, Long> partyIds, Map<String, Stock> stocksByName) {
@@ -1106,6 +1118,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Load the market-wide controller statistics once and group rows by stock code.
+    ///
+    /// @see StockSyncServiceImpl#syncCapitalPhase
     private Map<String, List<Map<String, Object>>> loadControlRows() {
         Map<String, List<Map<String, Object>>> result;
 
@@ -1133,6 +1147,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// A per-stock holder interface failure must not fail the whole capital phase.
+    ///
+    /// @see StockSyncServiceImpl#syncCapital
     private List<Map<String, Object>> safeMainHolders(String code) {
         List<Map<String, Object>> result;
 
@@ -1147,31 +1163,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return result;
     }
 
-    private static List<String> splitParties(String names) {
-        final List<String> parties;
-        parties = new ArrayList<>(2);
-
-        for (String name : names.split("[;；]")) {
-            final String trimmed;
-            trimmed = name.trim();
-
-            if (!trimmed.isEmpty()) {
-                parties.add(trimmed);
-            }
-        } // loop
-
-        return parties;
-    }
-
-    /// Controller share counts are reported in ten-thousand shares; normalize to shares.
-    private static @Nullable BigDecimal tenThousandShares(@Nullable BigDecimal shares) {
-        if (shares == null) {
-            return null;
-        }
-
-        return shares.multiply(BigDecimal.valueOf(10000L));
-    }
-
+    /// @see StockSyncServiceImpl#saveCapital
     private Long ensureParty(String name, Map<String, Long> partyIds, Map<String, Stock> stocksByName) {
         Long id;
         id = partyIds.get(name);
@@ -1200,22 +1192,11 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
-    private static boolean isInstitution(String name) {
-        return name.contains("公司") || name.contains("集团") || name.contains("基金")
-                || name.contains("证券") || name.contains("银行") || name.contains("合伙")
-                || name.contains("中心") || name.contains("协会") || name.contains("大学");
-    }
-
-    private static LocalDate defaultDate(@Nullable LocalDate date) {
-        if (date != null) {
-            return date;
-        }
-
-        return LocalDate.of(1970, 1, 1);
-    }
-
     /*################################## phase: announcement ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#runPerStockPhases
+    /// @see StockSyncServiceImpl#runFullSync
     private void syncAnnouncementPhase(List<Stock> stocks, SyncSummary summary) {
         final TaskHandle task;
         task = beginTask(SyncTaskType.ANNOUNCEMENT);
@@ -1234,6 +1215,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Sync one stock's announcement metadata from its resume point.
+    ///
+    /// @see StockSyncServiceImpl#syncAnnouncementPhase
     private void syncAnnouncements(Stock stock, LocalDate globalStart, LocalDate today) {
         // Incremental: resume from the latest stored publish time minus a 7-day overlap.
         final LocalDateTime latest;
@@ -1261,21 +1244,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         storeAnnouncements(stock, rows);
     }
 
-    /// Re-fetch the last `days` days of announcements for every stock, then retry failed PDFs.
-    ///
-    /// ### Idempotency
-    /// Inserts are deduplicated by `announcement_key`, so re-running the repair stores nothing twice;
-    /// PDF transfer picks up `PENDING` rows plus `FAILED` rows below `MAX_PDF_RETRY`.
-    @Override
-    public void repairRecentAnnouncements(int days) {
-        final PhaseResult result;
-        result = fetchRecentAnnouncements(days);
-        downloadPdfs(PDF_REPAIR_BATCH_SIZE);
-
-        LOG.info("[announcement] repair finished, succeeded={}, failed={}", result.done, result.failed);
-    }
-
     /// Re-fetch the recent announcement window for every stock (metadata only).
+    ///
+    /// @see StockSyncServiceImpl#repairRecentAnnouncements
+    /// @see StockSyncServiceImpl#runAnnouncementRepair
     private PhaseResult fetchRecentAnnouncements(int days) {
         final int window;
         window = Math.max(1, days);
@@ -1304,6 +1276,9 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persist announcement rows for one stock; idempotent through `announcement_key`.
+    ///
+    /// @see StockSyncServiceImpl#syncAnnouncements
+    /// @see StockSyncServiceImpl#fetchRecentAnnouncements
     private void storeAnnouncements(Stock stock, List<Map<String, Object>> rows) {
         if (rows.isEmpty()) {
             return;
@@ -1314,6 +1289,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persist one stock's announcement rows inside the caller's transaction.
+    ///
+    /// @see StockSyncServiceImpl#storeAnnouncements
     private void persistAnnouncements(Stock stock, List<Map<String, Object>> rows) {
         final Set<String> keys;
         keys = this.announcementDao.queryAnnouncementKeys(stock.id);
@@ -1371,6 +1348,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## PDF transfer ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
+    /// @see StockSyncServiceImpl#downloadPendingPdfs
+    /// @see StockSyncServiceImpl#repairRecentAnnouncements
+    /// @see StockSyncServiceImpl#runFullSync
     private void downloadPdfs(int batchSize) {
         final long maxRounds;
         maxRounds = 2000L;
@@ -1396,6 +1377,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         LOG.info("[announcement] pdf transfer finished, processed={}", processed);
     }
 
+    /// @see StockSyncServiceImpl#downloadPdfs
     private void downloadOne(StockAnnouncement announcement) {
         if (announcement.pdfUrl == null || announcement.pdfUrl.isBlank()) {
             markFailed(announcement, "missing pdf url");
@@ -1462,6 +1444,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
+    /// @see StockSyncServiceImpl#downloadOne
     private void markFailed(StockAnnouncement announcement, @Nullable String reason) {
         final String message;
 
@@ -1483,6 +1466,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         });
     }
 
+    /// @see StockSyncServiceImpl#downloadOne
     private String announcementKeyToObjectKey(StockAnnouncement announcement) {
         final String prefix;
         prefix = this.properties.minio.pdfPrefix;
@@ -1495,6 +1479,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     /*################################## stock helpers ##################################*/
 
+    /// @see StockSyncServiceImpl#syncOneStock
     private Stock ensureStock(String code) {
         final Exchange exchange;
         exchange = SyncConstants.exchangeOf(code);
@@ -1506,10 +1491,10 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             return existing;
         }
 
-        final String name;
-        name = findStockName(code);
+        final AkStockInfo info;
+        info = findStockInfo(exchange, code);
         final Stock stock;
-        stock = buildStock(exchange, code, name);
+        stock = buildStock(info);
 
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
                 _ -> this.stockDao.save(stock));
@@ -1517,276 +1502,28 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return stock;
     }
 
-    /// Resolve a stock name from the market list, failing when the code is unknown.
-    private String findStockName(String code) {
-        final List<Map<String, Object>> rows;
+    /// Resolve a stock from the market list, failing when the code is unknown.
+    ///
+    /// @see StockSyncServiceImpl#ensureStock
+    private AkStockInfo findStockInfo(Exchange exchange, String code) {
+        final List<AkStockInfo> rows;
         rows = this.akToolsClient.stockList();
 
-        String name = null;
+        AkStockInfo result;
+        result = null;
 
-        for (Map<String, Object> row : rows) {
-            final String rowCode;
-            rowCode = AkToolsRowReader.str(row, "code", "股票代码", "证券代码", "代码");
-
-            if (code.equals(rowCode)) {
-                name = AkToolsRowReader.str(row, "name", "股票简称", "证券简称", "名称");
+        for (AkStockInfo row : rows) {
+            if (code.equals(row.code) && exchange == row.exchange) {
+                result = row;
                 break;
             }
         } // loop
 
-        if (name == null) {
+        if (result == null) {
             throw new IllegalArgumentException("stock not found in AKTools list: " + code);
         }
 
-        return name;
-    }
-
-    /*################################## row mappers ##################################*/
-
-    /// Build a stock row from the market list.
-    private static Stock buildStock(Exchange exchange, String code, String name) {
-        final Stock stock;
-        stock = new Stock();
-
-        stock.exchange = exchange;
-        stock.code = code;
-        stock.name = name;
-        stock.status = name.contains("ST") ? StockStatus.STOPT : StockStatus.NORMAL;
-
-        return stock;
-    }
-
-    /// Build a board row from a stock's code prefix.
-    private static StockBoard buildBoard(Stock stock, String boardCode) {
-        final StockBoard board;
-        board = new StockBoard();
-
-        board.exchange = stock.exchange;
-        board.code = boardCode;
-        board.name = SyncConstants.boardNameOf(boardCode);
-        board.source = "DERIVED";
-
-        return board;
-    }
-
-    /// Build a company profile row from one CNINFO row.
-    private static StockCompany buildCompany(Stock stock, Map<String, Object> row) {
-        final StockCompany company;
-        company = new StockCompany();
-
-        company.stockId = stock.id;
-        company.fullName = AkToolsRowReader.str(row, "公司名称", "公司全称");
-        company.englishName = AkToolsRowReader.str(row, "英文名称");
-        company.usedName = AkToolsRowReader.str(row, "曾用简称", "曾用名");
-
-        company.legalRepresentative = AkToolsRowReader.str(row, "法人代表", "法定代表人");
-        company.registeredCapital = AkToolsRowReader.str(row, "注册资金", "注册资本");
-        company.establishmentDate = AkToolsRowReader.date(row, "成立日期");
-        company.listingDate = AkToolsRowReader.date(row, "上市日期");
-
-        company.website = AkToolsRowReader.str(row, "官方网站", "公司网址");
-        company.email = AkToolsRowReader.str(row, "电子邮箱", "邮箱");
-        company.phone = AkToolsRowReader.str(row, "联系电话", "电话");
-        company.fax = AkToolsRowReader.str(row, "传真");
-
-        company.registeredAddress = AkToolsRowReader.str(row, "注册地址");
-        company.officeAddress = AkToolsRowReader.str(row, "办公地址");
-        company.postalCode = AkToolsRowReader.str(row, "邮政编码");
-        company.mainBusiness = AkToolsRowReader.str(row, "主营业务");
-
-        company.businessScope = AkToolsRowReader.str(row, "经营范围");
-        company.companyIntro = AkToolsRowReader.str(row, "机构简介", "公司简介");
-        company.source = "CNINFO";
-
-        return company;
-    }
-
-    /// Build an industry row from its CNINFO name.
-    private static StockIndustry buildIndustry(String name) {
-        final StockIndustry industry;
-        industry = new StockIndustry();
-
-        industry.name = name;
-        industry.source = "CNINFO";
-        return industry;
-    }
-
-    /// Build the main-business intro from one THS row.
-    private static StockBusiness buildBusiness(Stock stock, Map<String, Object> row) {
-        final StockBusiness business;
-        business = new StockBusiness();
-
-        business.stockId = stock.id;
-        business.mainBusiness = AkToolsRowReader.str(row, "主营业务", "主营介绍");
-        business.productType = AkToolsRowReader.str(row, "产品类型");
-        business.productName = AkToolsRowReader.str(row, "产品名称");
-
-        business.businessScope = AkToolsRowReader.str(row, "经营范围");
-        business.source = "THS";
-
-        return business;
-    }
-
-    /// Build one main-business segment from one Eastmoney row.
-    private static StockBusinessSegment buildSegment(Stock stock, Map<String, Object> row,
-                                                     LocalDate reportDate, String segmentName, SegmentType type) {
-        final StockBusinessSegment segment;
-        segment = new StockBusinessSegment();
-
-        segment.stockId = stock.id;
-        segment.reportDate = reportDate;
-        segment.segmentType = type;
-        segment.segmentName = segmentName;
-
-        segment.revenue = AkToolsRowReader.decimal(row, "主营收入", "营业收入");
-        segment.revenueRatio = AkToolsRowReader.decimal(row, "收入比例");
-        segment.cost = AkToolsRowReader.decimal(row, "主营成本", "营业成本");
-        segment.costRatio = AkToolsRowReader.decimal(row, "成本比例");
-
-        segment.profit = AkToolsRowReader.decimal(row, "主营利润");
-        segment.profitRatio = AkToolsRowReader.decimal(row, "利润比例");
-        segment.grossMargin = AkToolsRowReader.decimal(row, "毛利率");
-        segment.source = "EM";
-
-        return segment;
-    }
-
-    /// Build one top-ten holder row from one CNINFO row.
-    private static StockCapitalHolding buildTopHolding(Stock stock, Long partyId, int rank,
-                                                       LocalDate reportDate, Map<String, Object> row) {
-        final StockCapitalHolding holding;
-        holding = new StockCapitalHolding();
-
-        holding.stockId = stock.id;
-        holding.capitalPartyId = partyId;
-        holding.holdingType = HoldingType.TOP10;
-        holding.rankNo = rank;
-
-        holding.holdShares = AkToolsRowReader.decimal(row, "持股数量", "持股数");
-        holding.holdRatio = AkToolsRowReader.decimal(row, "持股比例");
-        holding.shareNature = AkToolsRowReader.str(row, "股本性质", "股份性质");
-        holding.reportDate = reportDate;
-
-        holding.source = "CNINFO";
-
-        return holding;
-    }
-
-    /// Build one controller holding row from one CNINFO row.
-    private static StockCapitalHolding buildControllerHolding(Stock stock, Long partyId, LocalDate reportDate,
-                                                              BigDecimal shares, BigDecimal ratio) {
-        final StockCapitalHolding holding;
-        holding = new StockCapitalHolding();
-
-        holding.stockId = stock.id;
-        holding.capitalPartyId = partyId;
-        holding.holdingType = HoldingType.CONTROLLER;
-        holding.rankNo = 0;
-
-        holding.holdShares = shares;
-        holding.holdRatio = ratio;
-        holding.reportDate = reportDate;
-        holding.source = "CNINFO";
-
-        return holding;
-    }
-
-    /// Build a capital party row, linking it to the listed stock when the name matches one.
-    private static StockCapitalParty buildParty(String name, @Nullable Stock listed) {
-        final StockCapitalParty party;
-        party = new StockCapitalParty();
-
-        party.name = name;
-        party.source = "CNINFO";
-
-        if (listed != null) {
-            party.partyType = PartyType.LISTED_STOCK;
-            party.stockId = listed.id;
-        } else {
-            party.partyType = isInstitution(name) ? PartyType.INSTITUTION : PartyType.NATURAL_PERSON;
-        }
-
-        return party;
-    }
-
-    /// Build a RUNNING checkpoint row for a new phase attempt.
-    private static StockSyncCheckpoint buildCheckpoint(SyncTaskType taskType, LocalDateTime now) {
-        final StockSyncCheckpoint checkpoint;
-        checkpoint = new StockSyncCheckpoint();
-
-        checkpoint.taskType = taskType;
-        checkpoint.targetKey = ALL;
-        checkpoint.status = SyncStatus.RUNNING;
-        checkpoint.startedTime = now;
-
-        return checkpoint;
-    }
-
-    private static String key(Exchange exchange, String code) {
-        return exchange.name() + "|" + code;
-    }
-
-    /// Build the static CNINFO PDF url from an announcement detail page link.
-    ///
-    /// AKTools returns the detail page url, e.g.
-    /// `http://www.cninfo.com.cn/new/disclosure/detail?stockCode=600000&announcementId=1225694357&...&announcementTime=2026-11-30`,
-    /// while the binary lives at `http://static.cninfo.com.cn/finalpage/{date}/{announcementId}.PDF`.
-    private static @Nullable String resolvePdfUrl(@Nullable String detailUrl) {
-        if (detailUrl == null || detailUrl.isBlank()) {
-            return null;
-        }
-
-        final Matcher idMatcher;
-        idMatcher = ANNOUNCEMENT_ID_PATTERN.matcher(detailUrl);
-        final Matcher dateMatcher;
-        dateMatcher = ANNOUNCEMENT_DATE_PATTERN.matcher(detailUrl);
-        final String result;
-        if (idMatcher.find() && dateMatcher.find()) {
-            result = "http://static.cninfo.com.cn/finalpage/" + dateMatcher.group(1)
-                    + "/" + idMatcher.group(1) + ".PDF";
-        } else if (detailUrl.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            result = detailUrl;
-        } else {
-            result = null;
-        }
-
         return result;
-    }
-
-    private static String sha256(String text) {
-        return sha256Hex(text.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String sha256Hex(byte[] bytes) {
-        try {
-            final MessageDigest digest;
-            digest = MessageDigest.getInstance("SHA-256");
-            final byte[] hash;
-            hash = digest.digest(bytes);
-            final StringBuilder builder;
-            builder = new StringBuilder(hash.length * 2);
-
-            for (byte b : hash) {
-                builder.append(String.format("%02x", b));
-            } // loop
-
-            return builder.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /// Truncate text to fit a bounded varchar column.
-    private static @Nullable String compact(@Nullable String text, int maxLength) {
-        if (text == null) {
-            return null;
-        }
-
-        if (text.length() <= maxLength) {
-            return text;
-        }
-
-        return text.substring(0, maxLength - 16) + "...(truncated)";
     }
 
     /*################################## checkpoint ##################################*/
@@ -1796,12 +1533,20 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// A previous attempt that crashed or failed left `status` in RUNNING/FAILED together with a
     /// `cursor` watermark, so the new attempt resumes after that watermark. A completed (DONE)
     /// phase resets the watermark and starts over; per-stock data checks then skip stored rows.
+    ///
+    /// @see StockSyncServiceImpl#syncStockList
+    /// @see StockSyncServiceImpl#syncBoardPhase
+    /// @see StockSyncServiceImpl#syncCompanyPhase
+    /// @see StockSyncServiceImpl#syncCandlePhase
+    /// @see StockSyncServiceImpl#syncBusinessPhase
     private TaskHandle beginTask(SyncTaskType taskType) {
         return this.transactionTemplate.executeNoNull(Isolation.READ_COMMITTED, false,
                 _ -> openCheckpoint(taskType));
     }
 
     /// Open or resume the checkpoint row for one phase.
+    ///
+    /// @see StockSyncServiceImpl#beginTask
     private TaskHandle openCheckpoint(SyncTaskType taskType) {
         final StockSyncCheckpoint checkpoint;
         checkpoint = this.checkpointDao.findCheckpoint(taskType, ALL);
@@ -1843,21 +1588,11 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return new TaskHandle(id, resumeAfterId, doneBefore);
     }
 
-    /// Parses the persisted stock-id watermark; any malformed value falls back to a full phase.
-    private static long parseCursor(@Nullable String cursor) {
-        long value = 0L;
-
-        if (cursor != null) {
-            try {
-                value = Long.parseLong(cursor);
-            } catch (NumberFormatException e) {
-                LOG.warn("invalid checkpoint cursor '{}', restarting the phase from the beginning", cursor);
-            }
-        }
-
-        return value;
-    }
-
+    /// @see StockSyncServiceImpl#syncStockList
+    /// @see StockSyncServiceImpl#syncBoardPhase
+    /// @see StockSyncServiceImpl#syncCompanyPhase
+    /// @see StockSyncServiceImpl#syncCandlePhase
+    /// @see StockSyncServiceImpl#syncBusinessPhase
     private void finishTask(TaskHandle task, PhaseResult result, SyncSummary summary) {
         final SyncStatus status;
         status = result.failed == 0 ? SyncStatus.DONE : SyncStatus.FAILED;
@@ -1900,10 +1635,21 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     /// Stocks are taken in chunks of [STOCK_CHUNK_SIZE] ordered by id; a chunk runs concurrently and
     /// only a fully successful chunk advances the `cursor` watermark. A crash therefore loses at most
     /// one chunk, while the checkpoint never moves past a stock that was still in flight.
+    ///
+    /// @see StockSyncServiceImpl#syncCompanyPhase
+    /// @see StockSyncServiceImpl#syncIpoPhase
+    /// @see StockSyncServiceImpl#syncCandlePhase
+    /// @see StockSyncServiceImpl#syncBusinessPhase
+    /// @see StockSyncServiceImpl#syncCapitalPhase
     private PhaseResult forEachStock(List<Stock> stocks, Consumer<Stock> action) {
         return forEachStock(null, stocks, action);
     }
 
+    /// @see StockSyncServiceImpl#syncCompanyPhase
+    /// @see StockSyncServiceImpl#syncIpoPhase
+    /// @see StockSyncServiceImpl#syncCandlePhase
+    /// @see StockSyncServiceImpl#syncBusinessPhase
+    /// @see StockSyncServiceImpl#syncCapitalPhase
     private PhaseResult forEachStock(@Nullable TaskHandle task, List<Stock> stocks, Consumer<Stock> action) {
         final PhaseResult result;
         result = new PhaseResult();
@@ -1937,6 +1683,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Runs pending stocks in id-ordered chunks; only a fully successful chunk advances the watermark.
+    ///
+    /// @see StockSyncServiceImpl#forEachStock
     private void runPendingChunks(@Nullable TaskHandle task, List<Stock> pending, Consumer<Stock> action, PhaseResult result) {
         long done = 0L;
         long cursor;
@@ -1965,7 +1713,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             done += chunkDone;
 
             if (contiguous && chunkDone == chunk.size()) {
-                cursor = chunk.get(chunk.size() - 1).id;
+                cursor = chunk.getLast().id;
                 advanceCheckpoint(task, cursor, done);
             } else {
                 // Keep processing later chunks, but never persist a watermark past a failed chunk.
@@ -1978,6 +1726,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Run one stock task, recording a failure code without aborting the chunk.
+    ///
+    /// @see StockSyncServiceImpl#runPendingChunks
     private Boolean runOneStock(Stock stock, Consumer<Stock> action, PhaseResult result) {
         Boolean success;
 
@@ -1999,6 +1749,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         return success;
     }
 
+    /// @see StockSyncServiceImpl#runPendingChunks
     private long invokeChunk(List<Callable<Boolean>> tasks) {
         long ok = 0L;
 
@@ -2024,6 +1775,8 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     }
 
     /// Persists the watermark after a fully successful chunk so a restart can resume after it.
+    ///
+    /// @see StockSyncServiceImpl#runPendingChunks
     private void advanceCheckpoint(TaskHandle task, long cursor, long done) {
         if (task == null) {
             return;
@@ -2038,7 +1791,475 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         });
     }
 
+    /// Find the IPO row whose item name starts with 发行价.
+    ///
+    /// @see StockSyncServiceImpl#syncIpo
+    private static Map<String, Object> findIssuePriceRow(List<Map<String, Object>> rows) {
+        Map<String, Object> result;
+        result = null;
+
+        for (Map<String, Object> row : rows) {
+            if (result != null) {
+                break;
+            }
+
+            final String item;
+            item = AkToolsRowReader.str(row, "item", "项目");
+
+            if (item != null && item.startsWith("发行价")) {
+                result = row;
+            }
+        } // loop
+
+        return result;
+    }
+
+    /// Build one daily candle from one AKTools row.
+    ///
+    /// @see StockSyncServiceImpl#syncCandles
+    private static StockCandle buildCandle(Stock stock, LocalDate tradeDate, Map<String, Object> row) {
+        final StockCandle candle;
+        candle = new StockCandle();
+
+        candle.stockId = stock.id;
+        candle.tradeDate = tradeDate;
+        candle.adjustType = AdjustType.QFQ;
+        candle.open = AkToolsRowReader.decimal(row, "开盘", "开盘价", "open");
+
+        candle.high = AkToolsRowReader.decimal(row, "最高", "最高价", "high");
+        candle.low = AkToolsRowReader.decimal(row, "最低", "最低价", "low");
+        candle.close = AkToolsRowReader.decimal(row, "收盘", "收盘价", "close");
+        candle.prevClose = AkToolsRowReader.decimal(row, "昨收", "昨日收盘");
+
+        candle.volume = AkToolsRowReader.decimal(row, "成交量", "volume");
+        candle.amount = AkToolsRowReader.decimal(row, "成交额", "amount");
+        candle.amplitude = AkToolsRowReader.decimal(row, "振幅");
+        candle.chgPct = AkToolsRowReader.decimal(row, "涨跌幅");
+
+        candle.changeAmount = AkToolsRowReader.decimal(row, "涨跌额");
+        candle.turnoverRate = normalizeTurnover(row);
+
+        return candle;
+    }
+
+    /// Tencent K-line rows carry no prev-close/change columns; derive them from the previous close.
+    ///
+    /// @see StockSyncServiceImpl#syncCandles
+    private static void fillDerivedFields(List<StockCandle> candles, BigDecimal baseClose) {
+        BigDecimal previous;
+        previous = baseClose;
+        BigDecimal currentBase;
+
+        for (StockCandle candle : candles) {
+            currentBase = previous;
+
+            if (candle.close != null) {
+                previous = candle.close;
+            }
+
+            if (candle.prevClose != null || currentBase == null) {
+                continue;
+            }
+
+            candle.prevClose = currentBase;
+
+            if (candle.close == null) {
+                continue;
+            }
+
+            candle.changeAmount = candle.close.subtract(currentBase);
+
+            if (currentBase.signum() == 0) {
+                continue;
+            }
+
+            candle.chgPct = candle.changeAmount.multiply(HUNDRED)
+                    .divide(currentBase, 3, RoundingMode.HALF_UP);
+
+            if (candle.high == null || candle.low == null) {
+                continue;
+            }
+
+            candle.amplitude = candle.high.subtract(candle.low).multiply(HUNDRED)
+                    .divide(currentBase, 3, RoundingMode.HALF_UP);
+        } // loop
+    }
+
+    /// Normalize turnover into a **percentage** regardless of the provider's representation.
+    ///
+    /// Tencent `stock_zh_a_hist_tx` reports `turnover` as a ratio (0.0037 = 0.37 %), while
+    /// Eastmoney's `换手率` column already carries a percentage. Scale only the ratio form
+    /// (detected by the presence of the `turnover` key and absence of `换手率`) so the stored
+    /// `turnover_rate` is always a percentage.
+    ///
+    /// @see StockSyncServiceImpl#buildCandle
+    private static @Nullable BigDecimal normalizeTurnover(Map<String, Object> row) {
+        final BigDecimal value;
+        value = AkToolsRowReader.decimal(row, "换手率", "turnover");
+
+        if (value == null) {
+            return null;
+        }
+
+        final boolean ratio;
+        ratio = row.containsKey("turnover") && !row.containsKey("换手率");
+        final BigDecimal result;
+        if (ratio) {
+            result = value.multiply(HUNDRED);
+        } else {
+            result = value;
+        }
+
+        return result;
+    }
+
+    /// @see StockSyncServiceImpl#saveCapital
+    private static List<String> splitParties(String names) {
+        final List<String> parties;
+        parties = new ArrayList<>(2);
+
+        for (String name : names.split("[;；]")) {
+            final String trimmed;
+            trimmed = name.trim();
+
+            if (!trimmed.isEmpty()) {
+                parties.add(trimmed);
+            }
+        } // loop
+
+        return parties;
+    }
+
+    /// Controller share counts are reported in ten-thousand shares; normalize to shares.
+    ///
+    /// @see StockSyncServiceImpl#saveCapital
+    private static @Nullable BigDecimal tenThousandShares(@Nullable BigDecimal shares) {
+        if (shares == null) {
+            return null;
+        }
+
+        return shares.multiply(BigDecimal.valueOf(10000L));
+    }
+
+    /// @see StockSyncServiceImpl#buildParty
+    private static boolean isInstitution(String name) {
+        return name.contains("公司") || name.contains("集团") || name.contains("基金")
+                || name.contains("证券") || name.contains("银行") || name.contains("合伙")
+                || name.contains("中心") || name.contains("协会") || name.contains("大学");
+    }
+
+    /// @see StockSyncServiceImpl#saveCapital
+    private static LocalDate defaultDate(@Nullable LocalDate date) {
+        if (date != null) {
+            return date;
+        }
+
+        return LocalDate.of(1970, 1, 1);
+    }
+
+    /*################################## row mappers ##################################*/
+
+    /// Build a stock row from one AKShare market-list item.
+    ///
+    /// @see StockSyncServiceImpl#syncAllStocks
+    /// @see StockSyncServiceImpl#syncStockList
+    /// @see StockSyncServiceImpl#ensureStock
+    private static Stock buildStock(AkStockInfo info) {
+        final Stock stock;
+        stock = new Stock();
+
+        stock.exchange = info.exchange;
+        stock.code = info.code;
+        stock.name = info.name;
+        stock.fullName = info.companyFullName != null ? info.companyFullName : info.securityFullName;
+
+        stock.listingDate = info.listingDate;
+        stock.status = info.name.contains("ST") ? StockStatus.STOPT : StockStatus.NORMAL;
+
+        return stock;
+    }
+
+    /// Build a board row from a stock's code prefix.
+    ///
+    /// @see StockSyncServiceImpl#syncBoardPhase
+    private static StockBoard buildBoard(Stock stock, String boardCode) {
+        final StockBoard board;
+        board = new StockBoard();
+
+        board.exchange = stock.exchange;
+        board.code = boardCode;
+        board.name = SyncConstants.boardNameOf(boardCode);
+        board.source = "DERIVED";
+
+        return board;
+    }
+
+    /// Build a company profile row from one CNINFO row.
+    ///
+    /// @see StockSyncServiceImpl#syncCompany
+    private static StockCompany buildCompany(Stock stock, Map<String, Object> row) {
+        final StockCompany company;
+        company = new StockCompany();
+
+        company.stockId = stock.id;
+        company.fullName = AkToolsRowReader.str(row, "公司名称", "公司全称");
+        company.englishName = AkToolsRowReader.str(row, "英文名称");
+        company.usedName = AkToolsRowReader.str(row, "曾用简称", "曾用名");
+
+        company.legalRepresentative = AkToolsRowReader.str(row, "法人代表", "法定代表人");
+        company.registeredCapital = AkToolsRowReader.str(row, "注册资金", "注册资本");
+        company.establishmentDate = AkToolsRowReader.date(row, "成立日期");
+        company.listingDate = AkToolsRowReader.date(row, "上市日期");
+
+        company.website = AkToolsRowReader.str(row, "官方网站", "公司网址");
+        company.email = AkToolsRowReader.str(row, "电子邮箱", "邮箱");
+        company.phone = AkToolsRowReader.str(row, "联系电话", "电话");
+        company.fax = AkToolsRowReader.str(row, "传真");
+
+        company.registeredAddress = AkToolsRowReader.str(row, "注册地址");
+        company.officeAddress = AkToolsRowReader.str(row, "办公地址");
+        company.postalCode = AkToolsRowReader.str(row, "邮政编码");
+        company.mainBusiness = AkToolsRowReader.str(row, "主营业务");
+
+        company.businessScope = AkToolsRowReader.str(row, "经营范围");
+        company.companyIntro = AkToolsRowReader.str(row, "机构简介", "公司简介");
+        company.source = "CNINFO";
+
+        return company;
+    }
+
+    /// Build an industry row from its CNINFO name.
+    ///
+    /// @see StockSyncServiceImpl#ensureIndustry
+    private static StockIndustry buildIndustry(String name) {
+        final StockIndustry industry;
+        industry = new StockIndustry();
+
+        industry.name = name;
+        industry.source = "CNINFO";
+        return industry;
+    }
+
+    /// Build the main-business intro from one THS row.
+    ///
+    /// @see StockSyncServiceImpl#saveBusiness
+    private static StockBusiness buildBusiness(Stock stock, Map<String, Object> row) {
+        final StockBusiness business;
+        business = new StockBusiness();
+
+        business.stockId = stock.id;
+        business.mainBusiness = AkToolsRowReader.str(row, "主营业务", "主营介绍");
+        business.productType = AkToolsRowReader.str(row, "产品类型");
+        business.productName = AkToolsRowReader.str(row, "产品名称");
+
+        business.businessScope = AkToolsRowReader.str(row, "经营范围");
+        business.source = "THS";
+
+        return business;
+    }
+
+    /// Build one main-business segment from one Eastmoney row.
+    ///
+    /// @see StockSyncServiceImpl#saveBusiness
+    private static StockBusinessSegment buildSegment(Stock stock, Map<String, Object> row,
+                                                     LocalDate reportDate, String segmentName, SegmentType type) {
+        final StockBusinessSegment segment;
+        segment = new StockBusinessSegment();
+
+        segment.stockId = stock.id;
+        segment.reportDate = reportDate;
+        segment.segmentType = type;
+        segment.segmentName = segmentName;
+
+        segment.revenue = AkToolsRowReader.decimal(row, "主营收入", "营业收入");
+        segment.revenueRatio = AkToolsRowReader.decimal(row, "收入比例");
+        segment.cost = AkToolsRowReader.decimal(row, "主营成本", "营业成本");
+        segment.costRatio = AkToolsRowReader.decimal(row, "成本比例");
+
+        segment.profit = AkToolsRowReader.decimal(row, "主营利润");
+        segment.profitRatio = AkToolsRowReader.decimal(row, "利润比例");
+        segment.grossMargin = AkToolsRowReader.decimal(row, "毛利率");
+        segment.source = "EM";
+
+        return segment;
+    }
+
+    /// Build one top-ten holder row from one CNINFO row.
+    ///
+    /// @see StockSyncServiceImpl#saveCapital
+    private static StockCapitalHolding buildTopHolding(Stock stock, Long partyId, int rank,
+                                                       LocalDate reportDate, Map<String, Object> row) {
+        final StockCapitalHolding holding;
+        holding = new StockCapitalHolding();
+
+        holding.stockId = stock.id;
+        holding.capitalPartyId = partyId;
+        holding.holdingType = HoldingType.TOP10;
+        holding.rankNo = rank;
+
+        holding.holdShares = AkToolsRowReader.decimal(row, "持股数量", "持股数");
+        holding.holdRatio = AkToolsRowReader.decimal(row, "持股比例");
+        holding.shareNature = AkToolsRowReader.str(row, "股本性质", "股份性质");
+        holding.reportDate = reportDate;
+
+        holding.source = "CNINFO";
+
+        return holding;
+    }
+
+    /// Build one controller holding row from one CNINFO row.
+    ///
+    /// @see StockSyncServiceImpl#saveCapital
+    private static StockCapitalHolding buildControllerHolding(Stock stock, Long partyId, LocalDate reportDate,
+                                                              BigDecimal shares, BigDecimal ratio) {
+        final StockCapitalHolding holding;
+        holding = new StockCapitalHolding();
+
+        holding.stockId = stock.id;
+        holding.capitalPartyId = partyId;
+        holding.holdingType = HoldingType.CONTROLLER;
+        holding.rankNo = 0;
+
+        holding.holdShares = shares;
+        holding.holdRatio = ratio;
+        holding.reportDate = reportDate;
+        holding.source = "CNINFO";
+
+        return holding;
+    }
+
+    /// Build a capital party row, linking it to the listed stock when the name matches one.
+    ///
+    /// @see StockSyncServiceImpl#ensureParty
+    private static StockCapitalParty buildParty(String name, @Nullable Stock listed) {
+        final StockCapitalParty party;
+        party = new StockCapitalParty();
+
+        party.name = name;
+        party.source = "CNINFO";
+
+        if (listed != null) {
+            party.partyType = PartyType.LISTED_STOCK;
+            party.stockId = listed.id;
+        } else {
+            party.partyType = isInstitution(name) ? PartyType.INSTITUTION : PartyType.NATURAL_PERSON;
+        }
+
+        return party;
+    }
+
+    /// Build a RUNNING checkpoint row for a new phase attempt.
+    ///
+    /// @see StockSyncServiceImpl#openCheckpoint
+    private static StockSyncCheckpoint buildCheckpoint(SyncTaskType taskType, LocalDateTime now) {
+        final StockSyncCheckpoint checkpoint;
+        checkpoint = new StockSyncCheckpoint();
+
+        checkpoint.taskType = taskType;
+        checkpoint.targetKey = ALL;
+        checkpoint.status = SyncStatus.RUNNING;
+        checkpoint.startedTime = now;
+
+        return checkpoint;
+    }
+
+    /// @see StockSyncServiceImpl#syncAllStocks
+    /// @see StockSyncServiceImpl#syncStockList
+    /// @see StockSyncServiceImpl#syncBoardPhase
+    private static String key(Exchange exchange, String code) {
+        return exchange.name() + "|" + code;
+    }
+
+    /// Build the static CNINFO PDF url from an announcement detail page link.
+    ///
+    /// AKTools returns the detail page url, e.g.
+    /// `http://www.cninfo.com.cn/new/disclosure/detail?stockCode=600000&announcementId=1225694357&...&announcementTime=2026-11-30`,
+    /// while the binary lives at `http://static.cninfo.com.cn/finalpage/{date}/{announcementId}.PDF`.
+    ///
+    /// @see StockSyncServiceImpl#persistAnnouncements
+    private static @Nullable String resolvePdfUrl(@Nullable String detailUrl) {
+        if (detailUrl == null || detailUrl.isBlank()) {
+            return null;
+        }
+
+        final Matcher idMatcher;
+        idMatcher = ANNOUNCEMENT_ID_PATTERN.matcher(detailUrl);
+        final Matcher dateMatcher;
+        dateMatcher = ANNOUNCEMENT_DATE_PATTERN.matcher(detailUrl);
+        final String result;
+        if (idMatcher.find() && dateMatcher.find()) {
+            result = "http://static.cninfo.com.cn/finalpage/" + dateMatcher.group(1)
+                    + "/" + idMatcher.group(1) + ".PDF";
+        } else if (detailUrl.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            result = detailUrl;
+        } else {
+            result = null;
+        }
+
+        return result;
+    }
+
+    /// @see StockSyncServiceImpl#persistAnnouncements
+    private static String sha256(String text) {
+        return sha256Hex(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /// @see StockSyncServiceImpl#downloadOne
+    /// @see StockSyncServiceImpl#sha256
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            final MessageDigest digest;
+            digest = MessageDigest.getInstance("SHA-256");
+            final byte[] hash;
+            hash = digest.digest(bytes);
+            final StringBuilder builder;
+            builder = new StringBuilder(hash.length * 2);
+
+            for (byte b : hash) {
+                builder.append(String.format("%02x", b));
+            } // loop
+
+            return builder.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /// Truncate text to fit a bounded varchar column.
+    ///
+    /// @see StockSyncServiceImpl#finishTask
+    private static @Nullable String compact(@Nullable String text, int maxLength) {
+        if (text == null) {
+            return null;
+        }
+
+        if (text.length() <= maxLength) {
+            return text;
+        }
+
+        return text.substring(0, maxLength - 16) + "...(truncated)";
+    }
+
+    /// Parses the persisted stock-id watermark; any malformed value falls back to a full phase.
+    ///
+    /// @see StockSyncServiceImpl#openCheckpoint
+    private static long parseCursor(@Nullable String cursor) {
+        long value = 0L;
+
+        if (cursor != null) {
+            try {
+                value = Long.parseLong(cursor);
+            } catch (NumberFormatException e) {
+                LOG.warn("invalid checkpoint cursor '{}', restarting the phase from the beginning", cursor);
+            }
+        }
+
+        return value;
+    }
+
     /// Checkpoint row id plus the stock-id watermark a resumed attempt starts after.
+    ///
+    /// @see StockSyncServiceImpl#openCheckpoint
     private record TaskHandle(long id, long resumeAfterId, long doneBefore) {
     }
 
@@ -2054,5 +2275,4 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         final List<String> failedCodes = new ArrayList<>();
 
     }
-
 }

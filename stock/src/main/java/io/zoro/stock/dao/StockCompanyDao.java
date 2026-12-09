@@ -12,9 +12,11 @@ public interface StockCompanyDao extends BaseDao {
     @Nullable StockCompany findCompany(long stockId);
 
     /// Stocks whose company profile is missing a key field.
+    ///
     List<Stock> queryStocksWithCompanyNullFields();
 
     /// Stocks that have no company profile row.
+    ///
     List<Stock> queryStocksMissing();
 
     long countCoveredStocks();
@@ -22,6 +24,7 @@ public interface StockCompanyDao extends BaseDao {
     List<String> querySampleMissingStockCodes(int limit);
 
     /// Bulk delete company profiles of the given stocks.
+    ///
     void deleteByStocks(List<Long> stockIds);
 
 }

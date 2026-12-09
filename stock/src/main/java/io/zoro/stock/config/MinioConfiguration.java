@@ -48,5 +48,4 @@ public class MinioConfiguration {
 
         return client;
     }
-
 }

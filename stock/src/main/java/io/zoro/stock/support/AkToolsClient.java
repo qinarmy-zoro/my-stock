@@ -7,9 +7,17 @@ import java.util.Map;
 /// AKTools 公共 API 的 HTTP 客户端契约。
 ///
 /// AKTools 把 akshare 函数暴露为 `GET /api/public/{function}`，响应是一个由扁平对象组成的
-/// JSON 数组，对象的键是 akshare 原始中文列名。本接口以 `List<Map<String, Object>>` 原样
-/// 承载这些行，不绑定具体实体：上游列名在 akshare 版本之间会变化，因此写入数据库前应使用
-/// `AkToolsRowReader` 的容错读取方法。
+/// JSON 数组，对象的键是 akshare 原始中文列名。多数接口以 `List<Map<String, Object>>`
+/// 原样承载这些行，不绑定具体实体：上游列名在 akshare 版本之间会变化，因此写入数据库前应使用
+/// `AkToolsRowReader` 的容错读取方法；`stockList` 字段固定，单独返回强类型 `AkStockInfo`。
+///
+/// ## 新增接口前必须核对
+///
+/// **新增任何需要访问 AKTools API 的接口或方法前，必须先访问 `/api/interfaces`，从返回值中
+/// 确认目标接口的 `name` 与 `title` 存在，再按该接口实现；不得凭 akshare 函数名直接假设
+/// `/api/public/{function}` 可用。**
+///
+/// `/api/interfaces` 返回 AKTools 当前暴露的全部接口清单，未出现在清单中的接口视为不可用。
 ///
 /// ## 实现约定
 /// - 实例由 Spring 以 `akToolsClient` 名称注册，通过构造器注入使用；调用方只依赖本接口。
@@ -23,9 +31,9 @@ import java.util.Map;
 ///
 /// ## 示例
 /// ```java
-/// List<Map<String, Object>> rows = client.stockList();
-/// for (Map<String, Object> row : rows) {
-///     String code = AkToolsRowReader.str(row, "code", "股票代码", "证券代码");
+/// List<AkStockInfo> rows = client.stockList();
+/// for (AkStockInfo row : rows) {
+///     String code = row.code;
 /// }
 /// ```
 ///
@@ -37,18 +45,59 @@ public interface AkToolsClient {
 
     /*################################## business api ##################################*/
 
-    /// 拉取全市场 A 股代码与简称列表（akshare `stock_info_a_code_name`）。
+    /// 拉取全市场 A 股列表，合并三个交易所列表接口：
     ///
-    /// **功能**：一次请求返回沪深京全部 A 股，是整条同步流水线的入口数据。
+    /// - `stock_info_sh_name_code`（上交所，`主板A股` + `科创板`）
+    /// - `stock_info_sz_name_code`（深交所，`A股列表`）
+    /// - `stock_info_bj_name_code`（北交所）
+    ///
+    /// **功能**：一次返回沪深京全部 A 股，是整条同步流水线的入口数据。每个交易所的行
+    /// 解析为 {@link AkStockInfo}；三个接口的列取并集，某交易所没有的列保持 `null`。
     ///
     /// **注意事项**：
     /// - 该调用返回约五千行，只应在每轮同步开始时调用一次，不要放进按股票循环内；
-    /// - 行内至少包含代码与简称，但列名可能是 `code` / `股票代码` / `证券代码`，
-    ///   读取时请使用 `AkToolsRowReader.str(row, "code", "股票代码", "证券代码")` 容错。
+    /// - `exchange` 由实际调用的交易所接口决定，必定非空，不依赖代码前缀推导；
+    /// - 各字段的可选性、官方列名和类型见 {@link AkStockInfo} 的字段注释；
+    /// - 映射只读取已知列，未知列会被忽略，AKShare 新增列不会导致解析失败。
     ///
-    /// @return 股票行列表，永不为 `null`；上游返回空数组时为空列表
+    /// @return 股票列表，永不为 `null`；上游返回空数组时为空列表
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    List<Map<String, Object>> stockList();
+    ///
+    List<AkStockInfo> stockList();
+
+    /// 拉取沪深交易所终止上市股票。
+    ///
+    /// 合并两个官方接口：
+    ///
+    /// - `stock_info_sh_delist`（上交所，`symbol=全部`）
+    /// - `stock_info_sz_delist`（深交所，`symbol=终止上市公司`）
+    ///
+    /// **注意事项**：
+    /// - 两个交易所的列名不同，统一映射为 {@link AkDelistedStockInfo}；
+    /// - 上交所的退市日期列叫 `暂停上市日期`，深交所叫 `终止上市日期`，映射后统一为 `delistingDate`；
+    /// - 未知列会被忽略。
+    ///
+    /// @return 终止上市公司列表，永不为 `null`；上游返回空数组时为空列表
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<AkDelistedStockInfo> delistedStocks();
+
+    /// 拉取指定交易日的停复牌信息，合并两个来源：
+    ///
+    /// - `stock_tfp_em`（东方财富，沪深 A 股）
+    /// - `stock_calendar_suspend_baidu`（百度股市通，包含新三板等更广的市场）
+    ///
+    /// **功能**：返回该日期有停牌/复牌记录的股票、停牌期限/事项、所属市场及复牌时间。
+    ///
+    /// **注意事项**：
+    /// - `date` 按 `yyyyMMdd` 传给上游；
+    /// - 两个来源的字段不同，统一映射为 {@link AkSuspensionInfo}，用 `source` 区分来源；
+    /// - 只返回该日期命中的记录，不复用其它日期的数据；
+    /// - 停牌截止时间、复牌时间在连续停牌或尚未确定复牌日时可能为空。
+    ///
+    /// @param date 查询日期
+    /// @return 停复牌记录，永不为 `null`；上游无记录时为空列表
+    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    List<AkSuspensionInfo> suspendedStocks(LocalDate date);
 
     /// 拉取单只股票的日线前复权行情（akshare `stock_zh_a_hist_tx`）。
     ///
@@ -67,6 +116,7 @@ public interface AkToolsClient {
     /// @param endDate 区间结束日（含）
     /// @return 日线行列表，按上游顺序返回，可能为空但永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate);
 
     /// 拉取单只股票的公司概况（akshare `stock_profile_cninfo`）。
@@ -82,6 +132,7 @@ public interface AkToolsClient {
     /// @param code 6 位 A 股代码，不含市场前缀（该接口直接使用原始代码）
     /// @return 公司概况行，通常为 0 或 1 行，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> companyProfile(String code);
 
     /// 拉取单只股票的 IPO 发行信息（akshare `stock_ipo_info`，新浪源）。
@@ -96,6 +147,7 @@ public interface AkToolsClient {
     /// @param code 6 位 A 股代码
     /// @return `item` / `value` 行列表，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> stockIpoInfo(String code);
 
     /// 拉取单只股票的主营业务介绍（akshare `stock_zyjs_ths`）。
@@ -110,6 +162,7 @@ public interface AkToolsClient {
     /// @param code 6 位 A 股代码
     /// @return 主营业务行列表，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> mainBusiness(String code);
 
     /// 拉取单只股票的主营业务构成（akshare `stock_zygc_em`）。
@@ -126,6 +179,7 @@ public interface AkToolsClient {
     /// @param code 6 位 A 股代码，不含市场前缀
     /// @return 主营构成行列表，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> businessSegment(String code);
 
     /// 拉取单只股票的主要股东（akshare `stock_main_stock_holder`）。
@@ -139,6 +193,7 @@ public interface AkToolsClient {
     /// @param code 6 位 A 股代码
     /// @return 主要股东行列表，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> mainHolders(String code);
 
     /// 拉取全市场控股股东统计（akshare `stock_hold_control_cninfo`）。
@@ -155,6 +210,7 @@ public interface AkToolsClient {
     /// @param category 控制类型，必须是上游支持的固定取值
     /// @return 全市场控股股东行，行内 `证券代码` 标识所属股票
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> controlHolders(String category);
 
     /// 拉取单只股票的公告元数据（akshare `stock_zh_a_disclosure_report_cninfo`，巨潮源）。
@@ -173,6 +229,7 @@ public interface AkToolsClient {
     /// @param endDate   区间结束日（含）
     /// @return 合并后的公告行，永不为 `null`
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
+    ///
     List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate);
 
 }

@@ -20,5 +20,4 @@ public class AkToolsException extends IllegalStateException {
     public AkToolsException(String message, Throwable cause) {
         super(message, cause);
     }
-
 }

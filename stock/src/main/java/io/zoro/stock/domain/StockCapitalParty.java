@@ -2,6 +2,7 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import io.army.mapping.TextType;
 
 /// Domain entity representing a **capital party** (资本方).
 ///
@@ -22,11 +23,12 @@ import io.army.generator.snowflake.Snowflake8Generator;
         comment = "资本方")
 public class StockCapitalParty extends BaseDomain<StockCapitalParty> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200971470"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
-    @Column(notNull = true, precision = 300, comment = "资本方名称")
+    @Mapping(type = TextType.class)
+    @Column(notNull = true, comment = "资本方名称")
     public String name;
 
     @Column(notNull = true, precision = 20, defaultValue = "'INSTITUTION'", comment = "资本方类型")
@@ -37,5 +39,4 @@ public class StockCapitalParty extends BaseDomain<StockCapitalParty> {
 
     @Column(precision = 30, defaultValue = "'SINA'", comment = "数据来源")
     public String source;
-
 }

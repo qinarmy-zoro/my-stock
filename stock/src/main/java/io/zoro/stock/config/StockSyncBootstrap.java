@@ -26,9 +26,13 @@ import java.util.UUID;
 public class StockSyncBootstrap implements ApplicationRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSyncBootstrap.class);
+
     private final SyncPipelineService pipeline;
+
     private final IncrementalSyncService incrementalSyncService;
+
     private final HistoricalBackfillService historicalBackfillService;
+
     private final FieldRepairService fieldRepairService;
 
     /// When `false`, startup skips the three steps; manual endpoints stay available.
@@ -75,6 +79,7 @@ public class StockSyncBootstrap implements ApplicationRunner {
         this.pipeline.submitSyncTask(() -> execute(summary));
     }
 
+    /// @see StockSyncBootstrap#run
     private void execute(SyncSummary summary) {
         try {
             this.incrementalSyncService.run(summary);
@@ -97,6 +102,7 @@ public class StockSyncBootstrap implements ApplicationRunner {
         }
     }
 
+    /// @see StockSyncBootstrap#run
     private static SyncSummary newSummary(String mode) {
         final SyncSummary summary;
         summary = new SyncSummary();
@@ -105,5 +111,4 @@ public class StockSyncBootstrap implements ApplicationRunner {
         summary.mode = mode;
         return summary;
     }
-
 }

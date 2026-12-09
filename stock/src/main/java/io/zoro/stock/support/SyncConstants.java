@@ -17,15 +17,25 @@ import io.zoro.stock.domain.Exchange;
 public abstract class SyncConstants {
 
     private static final String MARKET_SH = "SH";
+
     private static final String MARKET_SZ = "SZ";
+
     private static final String MARKET_BJ = "BJ";
+
     private static final String BOARD_ZB = "ZB";
+
     private static final String BOARD_KCB = "KCB";
+
     private static final String BOARD_CYB = "CYB";
+
     private static final String BOARD_BJ = "BJ";
+
     private static final String BOARD_NAME_ZB = "主板";
+
     private static final String BOARD_NAME_KCB = "科创板";
+
     private static final String BOARD_NAME_CYB = "创业板";
+
     private static final String BOARD_NAME_BJ = "北交所";
 
     private SyncConstants() {
@@ -122,5 +132,4 @@ public abstract class SyncConstants {
 
         return boardName;
     }
-
 }

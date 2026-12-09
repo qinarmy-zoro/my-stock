@@ -28,6 +28,7 @@ import java.time.LocalDate;
 public class StockSyncProperties {
 
     public Minio minio = new Minio();
+
     public Sync sync = new Sync();
 
     public Minio getMinio() {
@@ -147,5 +148,4 @@ public class StockSyncProperties {
         }
 
     }
-
 }

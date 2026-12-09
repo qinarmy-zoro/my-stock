@@ -30,5 +30,4 @@ public class StockCapitalPartyDaoImpl extends ArmyBaseDao implements StockCapita
 
         return session().queryOne(stmt, StockCapitalParty.class);
     }
-
 }

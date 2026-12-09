@@ -35,7 +35,7 @@ import java.time.LocalDate;
         comment = "股票")
 public class Stock extends BaseDomain<Stock> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200963440"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
@@ -68,5 +68,4 @@ public class Stock extends BaseDomain<Stock> {
 
     @Column(precision = 12, scale = 3, comment = "发行价(元)")
     public @Nullable BigDecimal issuePrice;
-
 }

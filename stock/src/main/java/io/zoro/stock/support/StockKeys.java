@@ -24,5 +24,4 @@ public abstract class StockKeys {
     public static String holdingKey(long capitalPartyId, HoldingType holdingType, LocalDate reportDate) {
         return capitalPartyId + "|" + holdingType + "|" + reportDate;
     }
-
 }

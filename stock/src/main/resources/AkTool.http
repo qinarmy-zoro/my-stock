@@ -1,0 +1,18 @@
+
+
+### api 接口列表
+GET http://127.0.0.1:18080/api/interfaces
+
+
+
+### 京所股票列表
+GET http://127.0.0.1:18080/api/public/stock_info_bj_name_code
+
+### 沪所股票列表
+GET http://127.0.0.1:18080/api/public/stock_info_sh_name_code
+
+### 深所股票列表
+GET http://127.0.0.1:18080/api/public/stock_info_sz_name_code
+
+### 沪所暂停上市、终止上市
+GET http://127.0.0.1:18080/api/public/stock_info_sh_delist

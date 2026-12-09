@@ -2,6 +2,7 @@ package io.zoro.stock.domain;
 
 import io.army.annotation.*;
 import io.army.generator.snowflake.Snowflake8Generator;
+import io.army.mapping.TextType;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
@@ -24,7 +25,7 @@ import java.time.LocalDateTime;
         comment = "同步断点")
 public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
 
-    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796200973474"))
+    @Generator(value = SNOWFLAKE8, params = @Param(name = Snowflake8Generator.START_TIME, value = "1796825407291"))
     @Column
     public long id;
 
@@ -46,7 +47,8 @@ public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
     @Column(precision = 200, comment = "断点游标")
     public @Nullable String cursor;
 
-    @Column(precision = 1000, comment = "错误信息")
+    @Mapping(type = TextType.class)
+    @Column(comment = "错误信息")
     public @Nullable String errorMsg;
 
     @Column(comment = "开始时间")
@@ -54,5 +56,4 @@ public class StockSyncCheckpoint extends BaseDomain<StockSyncCheckpoint> {
 
     @Column(comment = "结束时间")
     public @Nullable LocalDateTime finishedTime;
-
 }

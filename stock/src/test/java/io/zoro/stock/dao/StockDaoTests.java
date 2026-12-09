@@ -41,6 +41,33 @@ public class StockDaoTests extends AbstractDaoTests {
     }
 
     @Test
+    public void batchSaveWithOnConflictIgnore(@Autowired StockDao dao) {
+        final String code;
+        code = uniqueCode();
+
+        final Stock first;
+        first = newStock(code);
+        first.name = "batch-original";
+        final Stock second;
+        second = newStock(uniqueCode());
+        second.name = "batch-second";
+        dao.batchSaveWithOnConflictIgnore(List.of(first, second));
+
+        final Stock duplicate;
+        duplicate = newStock(code);
+        duplicate.name = "batch-duplicate";
+        dao.batchSaveWithOnConflictIgnore(List.of(duplicate));
+
+        final Stock saved;
+        saved = dao.findStock(first.exchange, code);
+        assertNotNull(saved, "the batch insert must survive");
+        assertEquals("batch-original", saved.name, "the conflicting batch row must be skipped");
+        final Stock other;
+        other = dao.findStock(second.exchange, second.code);
+        assertNotNull(other, "non-conflicting batch rows must be inserted");
+    }
+
+    @Test
     public void queryAllStocks(@Autowired StockDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());

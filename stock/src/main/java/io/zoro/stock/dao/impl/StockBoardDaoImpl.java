@@ -11,5 +11,4 @@ public class StockBoardDaoImpl extends ArmyBaseDao implements StockBoardDao {
     public StockBoardDaoImpl(SyncSessionContext sessionContext) {
         super(sessionContext);
     }
-
 }

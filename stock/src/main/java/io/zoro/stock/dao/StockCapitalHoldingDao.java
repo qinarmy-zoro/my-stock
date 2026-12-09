@@ -11,6 +11,7 @@ public interface StockCapitalHoldingDao extends BaseDao {
     Set<String> queryHoldingKeys(long stockId);
 
     /// Stocks that have no holding row.
+    ///
     List<Stock> queryStocksMissing();
 
     long countCoveredStocks();
