@@ -31,14 +31,4 @@ stock:
     read-timeout: 120s
     concurrency: 4
     request-interval-ms: 1000
-  minio:
-    endpoint: http://127.0.0.1:9000
-    access-key: minioadmin
-    secret-key: minioadmin123
-    bucket: stock
-    pdf-prefix: announcement
-  sync:
-    candle-start-date: 1990-01-01
-    announcement-start-date: 1990-01-01
-    download-pdf: true
 

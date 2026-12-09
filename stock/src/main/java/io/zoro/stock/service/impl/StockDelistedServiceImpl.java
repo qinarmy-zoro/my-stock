@@ -8,6 +8,8 @@ import io.zoro.stock.support.AkDelistedStockInfo;
 import io.zoro.stock.support.AkToolsClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -32,6 +34,7 @@ public class StockDelistedServiceImpl extends ArmyBaseService implements StockDe
         return this.delistedDao;
     }
 
+    @Transactional(propagation = Propagation.NEVER)
     @Override
     public List<StockDelisted> syncDelistedStocks() {
         final List<AkDelistedStockInfo> rows;

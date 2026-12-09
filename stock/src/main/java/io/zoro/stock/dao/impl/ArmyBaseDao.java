@@ -36,6 +36,7 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
 
         final Insert stmt;
         stmt = Postgres.singleInsert()
+                .literalMode(LiteralMode.LITERAL)
                 .insertInto(tableMeta)
                 .values(domainList)
                 .onConflict()
@@ -48,6 +49,8 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
     /// @see io.army.dao.ArmySyncBaseDao#batchSaveLiteralMode
     @Override
     protected final LiteralMode batchSaveLiteralMode() {
-        return LiteralMode.PREFERENCE;
+        return LiteralMode.LITERAL;
     }
+
+
 }

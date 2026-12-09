@@ -1,6 +1,7 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Insert;
+import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
 import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
@@ -40,6 +41,7 @@ public class StockSuspensionDaoImpl extends ArmyBaseDao implements StockSuspensi
 
         final Insert stmt;
         stmt = Postgres.singleInsert()
+                .literalMode(LiteralMode.LITERAL)
                 .insertInto(tableMeta)
                 .defaultValue(StockSuspension_.stockId, SQLs.scalarSubQuery()
                         .select(Stock_.id)

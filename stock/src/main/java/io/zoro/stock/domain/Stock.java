@@ -10,8 +10,7 @@ import java.time.LocalDate;
 /// Domain entity representing a **listed A-share stock**.
 ///
 /// Maps to `stock_db.stock` with a unique composite index on `(exchange, code)`.
-/// One row per stock, holding the identity, listing status and IPO issue price; business details
-/// live in {@link StockCompany} / {@link StockBusiness}.
+/// One row per stock, holding the identity, listing status and IPO issue price.
 ///
 /// ### Table Schema Overview
 /// | Column           | Type           | Description                          |
@@ -21,8 +20,8 @@ import java.time.LocalDate;
 /// | `code`           | `VARCHAR(15)`  | stock ticker                         |
 /// | `name`           | `VARCHAR(130)` | short name                           |
 /// | `status`         | `VARCHAR(20)`  | {@link StockStatus}                  |
-/// | `board_id`       | `BIGINT`       | {@link StockBoard} reference         |
-/// | `industry_id`    | `BIGINT`       | {@link StockIndustry} reference      |
+/// | `board_id`       | `BIGINT`       | board id                             |
+/// | `industry_id`    | `BIGINT`       | industry id                          |
 /// | `listing_date`   | `DATE`         | listing date                         |
 /// | `issue_price`    | `NUMERIC(12,3)`| IPO issue price (yuan)               |
 ///

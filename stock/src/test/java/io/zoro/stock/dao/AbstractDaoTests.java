@@ -1,13 +1,11 @@
 package io.zoro.stock.dao;
 
 import io.zoro.stock.StockApp;
-import io.zoro.stock.config.StockSyncBootstrap;
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockStatus;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.Rollback;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -17,9 +15,6 @@ import java.util.UUID;
 /// <p>Each test runs inside a transaction that is rolled back afterwards, so fixture rows never
 /// leak into the real database and every test class can be replayed indefinitely.</p>
 ///
-/// <p>{@link StockSyncBootstrap} is replaced by a mock, otherwise the context refresh would
-/// submit the three-step synchronization pipeline and touch the real database and AKTools.</p>
-///
 /// ### Fixture conventions
 /// - exchange `SHSE` plus a random code keeps fixtures clear of real market data
 /// - `save` populates the Snowflake id, so fixtures can be referenced right after insertion
@@ -28,10 +23,6 @@ import java.util.UUID;
 @Transactional
 @Rollback
 public abstract class AbstractDaoTests {
-
-    /// Replaces the startup sync runner so context refresh never reaches AKTools.
-    @MockitoBean
-    protected StockSyncBootstrap stockSyncBootstrap;
 
     /// Random ticker suffix that cannot collide with real market codes.
     protected static String uniqueCode() {

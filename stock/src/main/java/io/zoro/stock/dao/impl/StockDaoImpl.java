@@ -1,9 +1,12 @@
 package io.zoro.stock.dao.impl;
 
+import io.army.criteria.Expression;
+import io.army.criteria.IPredicate;
 import io.army.criteria.Select;
 import io.army.criteria.Update;
 import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
+import io.army.mapping.LocalDateType;
 import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.StockDao;
 import io.zoro.stock.domain.*;
@@ -83,7 +86,13 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
     public long updateSuspensionStatus() {
         final LocalDate today = LocalDate.now();
 
-        final String latest = "latest", w = "w";
+        final String latest = "latest", st = "st", w = "w";
+
+        final Expression todayExpr = SQLs.literal(LocalDateType.INSTANCE, today);
+
+        final IPredicate resumePredicate, endPredicate;
+        resumePredicate = StockSuspension_.resumeDate.isNotNull().and(StockSuspension_.resumeDate.lessEqual(todayExpr));
+        endPredicate = StockSuspension_.suspendEndDate.isNotNull().and(StockSuspension_.suspendEndDate.lessEqual(todayExpr));
 
         final Update stmt;
         stmt = Postgres.singleUpdate()
@@ -94,9 +103,9 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
                                 .join(SQLs.LATERAL, SQLs.subQuery()
                                         .select(StockSuspension_.stockId)
                                         .comma(SQLs.cases()
-                                                .when(StockSuspension_.resumeDate.isNull().or(StockSuspension_.resumeDate.greater(SQLs::literal, today)))
-                                                .then(StockStatus.STOPT)
-                                                .elseValue(StockStatus.NORMAL)
+                                                .when(SQLs.bracket(endPredicate).or(SQLs.bracket(resumePredicate)))
+                                                .then(StockStatus.NORMAL)
+                                                .elseValue(StockStatus.STOPT)
                                                 .end(Stock_.status.mappingType())
                                                 .as(Stock_.STATUS)
                                         )

@@ -11,4 +11,5 @@ public abstract class ArmyBaseService extends ArmySyncBaseService<BaseDao> imple
     protected ArmyBaseService(TransactionTemplate transactionTemplate) {
         super(transactionTemplate);
     }
+
 }
