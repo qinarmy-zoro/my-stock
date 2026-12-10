@@ -136,46 +136,13 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
     @Override
     public List<Stock> queryStocksForCandleSync() {
 
-        final Expression todayExpr = SQLs.literal(LocalDateType.INSTANCE, LocalDate.now());
-
-        final String maxDate = "maxDate", nextDay = "nextDay";
-
         final Select stmt;
         stmt = SQLs.query()
                 .select(Stock_.id, Stock_.exchange, Stock_.code)
                 .from(Stock_.T, AS, "t")
-                .join(LATERAL, SQLs.subQuery()
-                        .select(Stock_.id.as(StockCandle_.STOCK_ID))
-                        .comma(cases()
-                                .when(StockCandle_.date.isNull())
-                                .then(Stock_.listingDate)
-                                .elseValue(StockCandle_.date)
-                                .end(StockCandle_.date.mappingType())
-                                .as(StockCandle_.DATE)
-                        )
-                        .from(Stock_.T, AS, "st1")
-                        .leftJoin(StockCandle_.T, AS, "st2").on(StockCandle_.stockId.equal(Stock_.id))
-                        .where(Stock_.id.equal(field("t", Stock_.id)))
-                        .orderBy(StockCandle_.date.desc())
-                        .limit(CONST_1)
-                        .asQuery()
-                ).as(maxDate).on(refField(maxDate, StockCandle_.STOCK_ID).equal(Stock_.id))
-                .leftJoin(StockDelisted_.T, AS, "d").on(Stock_.exchange.equal(StockDelisted_.exchange).and(Stock_.code.equal(StockDelisted_.code)))
-                .leftJoin(LATERAL, SQLs.subQuery()
-                        .select(s -> s.space(refField(maxDate, StockCandle_.STOCK_ID), StockCandle_.date))
-                        .from(StockCandle_.T, AS, "st1")
-                        .where(StockCandle_.stockId.notEqual(refField(maxDate, StockCandle_.STOCK_ID)))
-                        .and(StockCandle_.date.greater(refField(maxDate, StockCandle_.DATE)))
-                        .orderBy(StockCandle_.date)
-                        .limit(CONST_1)
-                        .asQuery()
-                ).as(nextDay).on(refField(nextDay, StockCandle_.STOCK_ID).equal(Stock_.id))
                 .where(Stock_.status.notEqual(SQLs::literal, StockStatus.UNKNOWN))
                 .and(Stock_.listingDate.isNotNull())
-                .and(Stock_.listingDate.lessEqual(todayExpr))
-                .and(StockDelisted_.delistingDate.isNull()
-                        .orGroup(refField(nextDay, StockCandle_.DATE).isNull(), StockDelisted_.delistingDate.greater(refField(nextDay, StockCandle_.DATE)))
-                )
+                .and(Stock_.listingDate.lessEqual(SQLs::literal, LocalDate.now()))
                 .orderBy(Stock_.id)
                 .asQuery();
 
