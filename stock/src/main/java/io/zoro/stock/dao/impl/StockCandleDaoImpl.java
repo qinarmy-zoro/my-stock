@@ -75,14 +75,13 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                                 .limit(CONST_1)
                                 .asQuery()
                 ).comma(meet).as(ws -> ws.select(s -> s.space(cases()
+                                                .when(refField(nextDate, StockCandle_.DATE).isNull())
+                                                .then(refField(maxDate, StockCandle_.DATE))
+
                                                 .when(refField(deli, StockDelisted_.DELISTING_DATE).isNotNull()
-                                                        .and(refField(nextDate, StockCandle_.DATE).isNotNull())
                                                         .and(refField(deli, StockDelisted_.DELISTING_DATE).lessEqual(refField(nextDate, StockCandle_.DATE)))
                                                 )
                                                 .then(SQLs.NULL)
-
-                                                .when(refField(nextDate, StockCandle_.DATE).isNull())
-                                                .then(refField(maxDate, StockCandle_.DATE))
 
                                                 .when(refField(maxSuspend, StockSuspension_.SUSPEND_START_DATE).isNull())
                                                 .then(refField(maxDate, StockCandle_.DATE))
