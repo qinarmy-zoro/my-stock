@@ -11,7 +11,7 @@ public enum StockStatus {
     /// 已退市
     DELISTED,
 
-    /// 长期停牌
+    /// 停牌
     STOPT,
 
     /// 未知

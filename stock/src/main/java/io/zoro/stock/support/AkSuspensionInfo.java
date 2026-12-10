@@ -43,7 +43,7 @@ public class AkSuspensionInfo {
     ///
     /// 官方列名：`交易所代码`；官方类型：`str`。例如百度返回的 `NQ`。
     /// 可选性：是，仅百度接口返回；已转换为 {@link Exchange}，无法对应时保持 `null`。
-    public @Nullable Exchange exchangeCode;
+    public @Nullable Exchange exchange;
 
     /// 停牌开始日期。
     ///

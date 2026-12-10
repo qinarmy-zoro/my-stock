@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -22,8 +23,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
@@ -108,15 +109,86 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     @Override
-    public List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate) {
+    public List<AkDailyCandleInfo> dailyCandles(Exchange exchange, String code,
+                                                LocalDate startDate, LocalDate endDate) {
         final Map<String, Object> query;
-        query = new LinkedHashMap<>();
+        query = Map.of(
+                "symbol", code,
+                "period", "daily",
+                "start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "adjust", "");
 
-        query.put("symbol", SyncConstants.marketPrefix(code) + code);
-        query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("adjust", "qfq");
-        return getArray("stock_zh_a_hist_tx", query);
+        try {
+            return getArray("stock_zh_a_hist_em", query).stream()
+                    .map(row -> toEmCandleInfo(row, exchange, code))
+                    .toList();
+        } catch (AkToolsRateLimitException e) {
+            return txDailyCandles(exchange, code, startDate, endDate);
+        }
+    }
+
+    /// 东方财富限流时改用腾讯接口；成交量由股换算为手，换手率由小数换算为百分比。
+    ///
+    /// @see AkToolsClientImpl#dailyCandles
+    private List<AkDailyCandleInfo> txDailyCandles(Exchange exchange, String code,
+                                                   LocalDate startDate, LocalDate endDate) {
+        final String prefix;
+        prefix = exchange.name().toLowerCase(Locale.ROOT);
+
+        final LocalDate fetchStartDate;
+        fetchStartDate = startDate.minusDays(14);
+
+        final Map<String, Object> query;
+        query = Map.of(
+                "symbol", prefix + code,
+                "start_date", fetchStartDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "adjust", "");
+
+        final List<Map<String, Object>> rows;
+        rows = getArray("stock_zh_a_hist_tx", query);
+
+        final List<AkDailyCandleInfo> result;
+        result = new ArrayList<>(rows.size());
+        BigDecimal previousClose;
+        previousClose = null;
+
+        for (Map<String, Object> row : rows) {
+            final AkDailyCandleInfo info;
+            info = toTxCandleInfo(row, exchange, code);
+
+            if (info.date == null) {
+                continue;
+            }
+
+            final BigDecimal close;
+            close = info.close;
+            if (info.date.isBefore(startDate)) {
+                if (close != null) {
+                    previousClose = close;
+                }
+                continue;
+            }
+
+            if (previousClose != null && close != null) {
+                info.changeAmount = close.subtract(previousClose);
+                info.changePct = info.changeAmount.multiply(BigDecimal.valueOf(100))
+                        .divide(previousClose, 4, RoundingMode.HALF_UP);
+
+                if (info.high != null && info.low != null) {
+                    info.amplitude = info.high.subtract(info.low).multiply(BigDecimal.valueOf(100))
+                            .divide(previousClose, 4, RoundingMode.HALF_UP);
+                }
+            }
+
+            if (close != null) {
+                previousClose = close;
+            }
+            result.add(info);
+        } // loop
+
+        return result;
     }
 
     @Override
@@ -259,7 +331,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         info.suspendReason = AkToolsRowReader.str(row, "停牌原因");
 
         info.market = AkToolsRowReader.str(row, "所属市场");
-        info.exchangeCode = exchangeOf(info.market);
+        info.exchange = exchangeOf(info.market);
         info.expectedResumeDate = AkToolsRowReader.date(row, "预计复牌时间");
 
         return info;
@@ -273,7 +345,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         info.source = SuspensionSource.BAIDU;
         info.code = AkToolsRowReader.str(row, "股票代码");
         info.name = AkToolsRowReader.str(row, "股票简称");
-        info.exchangeCode = exchangeOf(AkToolsRowReader.str(row, "交易所代码"));
+        info.exchange = exchangeOf(AkToolsRowReader.str(row, "交易所代码"));
 
         info.suspendStartDate = AkToolsRowReader.date(row, "停牌时间");
         info.resumeDate = AkToolsRowReader.date(row, "复牌时间");
@@ -299,12 +371,11 @@ public class AkToolsClientImpl implements AkToolsClient {
     private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
                                       List<Map<String, Object>> rows) {
         final Map<String, Object> query;
-        query = new LinkedHashMap<>();
-
-        query.put("symbol", code);
-        query.put("market", "沪深京");
-        query.put("start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-        query.put("end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
+        query = Map.of(
+                "symbol", code,
+                "market", "沪深京",
+                "start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
 
         final List<Map<String, Object>> window;
         window = getArray("stock_zh_a_disclosure_report_cninfo", query);
@@ -362,6 +433,9 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     /// Sends one request, retrying transient upstream failures with exponential backoff.
     ///
+    /// HTTP 429 is never retried: Eastmoney rate limiting needs several minutes to recover, and
+    /// repeated calls extend the block. Other 5xx responses are retried.
+    ///
     /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
     /// is usually momentary; without retries a full-market pass loses most stocks.
     ///
@@ -405,7 +479,10 @@ public class AkToolsClientImpl implements AkToolsClient {
 
             if (status / 100 == 2) {
                 result = new FetchAttempt(parseArray(apiName, response.body()), null);
-            } else if (status >= 500 || status == 429) {
+            } else if (status == 429) {
+                throw new AkToolsRateLimitException(String.format(
+                        "AKTools %s rate limited: HTTP 429: %s", apiName, truncate(response.body())));
+            } else if (status >= 500) {
                 final String error;
                 error = "HTTP " + status + ": " + truncate(response.body());
 
@@ -577,6 +654,76 @@ public class AkToolsClientImpl implements AkToolsClient {
 
         return exchange;
     }
+
+    /// @see AkToolsClientImpl#txDailyCandles
+    private static AkDailyCandleInfo toTxCandleInfo(Map<String, Object> row, Exchange exchange,
+                                                    String code) {
+        final AkDailyCandleInfo info;
+        info = new AkDailyCandleInfo();
+
+        info.code = code;
+        info.exchange = exchange;
+        info.date = AkToolsRowReader.date(row, "date");
+        info.open = AkToolsRowReader.decimal(row, "open");
+
+        info.close = AkToolsRowReader.decimal(row, "close");
+        info.high = AkToolsRowReader.decimal(row, "high");
+        info.low = AkToolsRowReader.decimal(row, "low");
+        info.amount = AkToolsRowReader.decimal(row, "amount");
+
+        final BigDecimal shares;
+        shares = AkToolsRowReader.decimal(row, "volume");
+        if (shares != null) {
+            info.volume = shares.divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).longValue();
+        }
+
+        final BigDecimal turnover;
+        turnover = AkToolsRowReader.decimal(row, "turnover");
+        if (turnover != null) {
+            info.turnoverRate = turnover.multiply(BigDecimal.valueOf(100));
+        }
+
+        return info;
+    }
+
+    /// @see AkToolsClientImpl#dailyCandles
+    private static AkDailyCandleInfo toEmCandleInfo(Map<String, Object> row, Exchange exchange,
+                                                    String code) {
+        final AkDailyCandleInfo info;
+        info = new AkDailyCandleInfo();
+
+        info.code = AkToolsRowReader.str(row, "股票代码", "代码");
+        if (info.code == null) {
+            info.code = code;
+        }
+
+        final Exchange parsedExchange;
+        parsedExchange = SyncConstants.exchangeOf(info.code);
+        if (parsedExchange != exchange) {
+            throw new IllegalArgumentException(String.format(
+                    "stock code %s belongs to %s, expected %s", info.code, parsedExchange, exchange));
+        }
+        info.exchange = exchange;
+        info.date = AkToolsRowReader.date(row, "日期");
+        info.open = AkToolsRowReader.decimal(row, "开盘");
+        info.close = AkToolsRowReader.decimal(row, "收盘");
+
+        info.high = AkToolsRowReader.decimal(row, "最高");
+        info.low = AkToolsRowReader.decimal(row, "最低");
+
+        final BigDecimal volume;
+        volume = AkToolsRowReader.decimal(row, "成交量");
+        info.volume = volume == null ? null : volume.longValue();
+        info.amount = AkToolsRowReader.decimal(row, "成交额");
+
+        info.amplitude = AkToolsRowReader.decimal(row, "振幅");
+        info.changePct = AkToolsRowReader.decimal(row, "涨跌幅");
+        info.changeAmount = AkToolsRowReader.decimal(row, "涨跌额");
+        info.turnoverRate = AkToolsRowReader.decimal(row, "换手率");
+
+        return info;
+    }
+
 
     /// Outcome of one transport attempt; `error` is null on success.
     ///

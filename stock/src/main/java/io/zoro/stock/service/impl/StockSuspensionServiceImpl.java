@@ -21,15 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /// Pulls suspension/resumption records and stores them in `stock_suspension`.
 @Service("stockSuspensionService")
@@ -43,8 +37,6 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
     /// Earliest date used for the first full historical backfill.
     private static final LocalDate INITIAL_SYNC_DATE = LocalDate.of(2010, 1, 1);
 
-    /// Date-level parallelism; more threads only contend on the API limiter and DB pool.
-    private static final int SYNC_THREADS = 3;
 
     private final AkToolsClient akToolsClient;
 
@@ -91,39 +83,13 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
             return;
         }
 
-        Map<String, Stock> stocks;
-        stocks = this.transactionTemplate.executeSingleNoNull(true,
+        final Map<String, Stock> stocks;
+        stocks = this.transactionTemplate.executeSingleNonNull(true,
                 _ -> this.stockDao.queryStockMap());
 
-        final Map<String, Stock> sharedStocks;
-        sharedStocks = Map.copyOf(stocks);
-
-        stocks.clear();
-
-        final int taskCount;
-        taskCount = (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
-
-        final List<Callable<Void>> tasks;
-        tasks = new ArrayList<>(taskCount);
         for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
-            final LocalDate syncDate;
-            syncDate = date;
-
-            tasks.add(() -> {
-                syncOneDate(syncDate, sharedStocks);
-                return null;
-            });
+            syncOneDate(date, stocks);
         } // loop
-
-        final ThreadFactory threadFactory;
-        threadFactory = Thread.ofVirtual().name("suspension-sync-", 0).factory();
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(SYNC_THREADS, threadFactory)) {
-            executor.invokeAll(tasks);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("suspension synchronization interrupted", e);
-        }
     }
 
     /// @see StockSuspensionServiceImpl#syncTodaySuspensions
@@ -177,10 +143,10 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
     private static List<StockSuspension> toSuspensions(List<AkSuspensionInfo> rows, Map<String, Stock> stocks) {
         return rows.stream()
                 .filter(row -> row.source != null && row.code != null
-                        && row.suspendStartDate != null && row.exchangeCode != null)
-                .filter(row -> stocks.containsKey(StockKeys.stockKey(row.exchangeCode, row.code)))
+                        && row.suspendStartDate != null && row.exchange != null)
+                .filter(row -> stocks.containsKey(StockKeys.stockKey(row.exchange, row.code)))
                 .sorted(Comparator.comparing(row -> row.suspendStartDate))
-                .map(row -> toDomain(row, row.exchangeCode))
+                .map(row -> toDomain(row, row.exchange))
                 .toList();
     }
 

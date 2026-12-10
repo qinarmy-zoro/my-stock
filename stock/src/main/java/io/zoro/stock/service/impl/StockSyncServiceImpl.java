@@ -92,7 +92,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         stock.fullName = info.companyFullName != null ? info.companyFullName : info.securityFullName;
 
         stock.listingDate = info.listingDate;
-        stock.status = StockStatus.NORMAL;
+        stock.status = StockStatus.UNKNOWN;
 
         return stock;
     }

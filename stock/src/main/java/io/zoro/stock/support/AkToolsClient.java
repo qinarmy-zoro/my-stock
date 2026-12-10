@@ -1,5 +1,7 @@
 package io.zoro.stock.support;
 
+import io.zoro.stock.domain.Exchange;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +25,8 @@ import java.util.Map;
 /// - 实例由 Spring 以 `akToolsClient` 名称注册，通过构造器注入使用；调用方只依赖本接口。
 /// - 所有实例方法都受两级限流：并发上限 `stock.aktools.concurrency`，两次请求最小间隔
 ///   `stock.aktools.request-interval-ms`。
-/// - 瞬时失败（HTTP 5xx、429、IO 异常）最多尝试 4 次（含首次），退避从 1 秒开始翻倍；
+/// - 瞬时失败（HTTP 5xx、IO 异常）最多尝试 4 次（含首次），退避从 1 秒开始翻倍；
+///   HTTP 429 是行情源限流，不重试，直接抛出 `AkToolsRateLimitException` 并停止本轮同步；
 ///   其余 4xx 立即失败。
 /// - 除限流状态外无共享可变数据，实例可被多个线程并发调用。
 /// - URL 拼装、限流、重试、JSON 解析等传输细节由实现类内部收口，不暴露在契约上；
@@ -99,25 +102,27 @@ public interface AkToolsClient {
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
     List<AkSuspensionInfo> suspendedStocks(LocalDate date);
 
-    /// 拉取单只股票的日线前复权行情（akshare `stock_zh_a_hist_tx`）。
+    /// 拉取单只股票的东方财富日线行情（akshare `stock_zh_a_hist_em`）。
     ///
-    /// **功能**：按闭区间 `[startDate, endDate]` 返回腾讯源的日 K 数据，字段包含日期、开盘、
-    /// 最高、最低、收盘、成交量、成交额等，供增量行情同步使用。
+    /// **功能**：按闭区间 `[startDate, endDate]` 返回日线的开高低收、成交量/额、振幅、
+    /// 涨跌幅、涨跌额和换手率，并映射为 {@link AkDailyCandleInfo}。
     ///
     /// **注意事项**：
-    /// - `code` 传 6 位纯数字代码，市场前缀由 `SyncConstants.marketPrefix` 自动补齐；
-    ///   无法识别的代码会在发起请求前抛 `IllegalArgumentException`，不会落到 `AkToolsException`；
-    /// - 之所以用腾讯源而不是东财 `stock_zh_a_hist_em`：东财在数百次调用后会按 IP 限流，
-    ///   全市场同步会被直接阻断；
-    /// - 起始日晚于结束日时上游返回空数组，不视为错误。
+    /// - 上游接口已通过 AKTools `/api/interfaces` 确认存在；
+    /// - `code` 传 6 位纯数字代码，不加市场前缀；
+    /// - `exchange` 由调用方传入，解析每一行时校验代码前缀与它一致，不一致立即失败；
+    /// - 固定返回不复权数据，即每个交易日的真实成交价；
+    /// - 东财接口有频率限制，批量拉取应控制并发和调用量。
     ///
-    /// @param code 6 位 A 股代码，不含市场前缀
+    /// @param exchange 预期交易所
+    /// @param code 6 位 A 股代码
     /// @param startDate 区间起始日（含）
     /// @param endDate 区间结束日（含）
     /// @return 日线行列表，按上游顺序返回，可能为空但永不为 `null`
+    /// @throws IllegalArgumentException 代码前缀与 `exchange` 不一致时抛出
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> dailyCandle(String code, LocalDate startDate, LocalDate endDate);
+    List<AkDailyCandleInfo> dailyCandles(Exchange exchange, String code,
+                                         LocalDate startDate, LocalDate endDate);
 
     /// 拉取单只股票的公司概况（akshare `stock_profile_cninfo`）。
     ///

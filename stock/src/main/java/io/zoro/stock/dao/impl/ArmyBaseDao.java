@@ -52,5 +52,8 @@ public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
         return LiteralMode.LITERAL;
     }
 
-
+    @Override
+    protected LiteralMode saveLiteralMode() {
+        return LiteralMode.LITERAL;
+    }
 }

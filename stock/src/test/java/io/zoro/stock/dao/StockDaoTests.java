@@ -112,6 +112,59 @@ public class StockDaoTests extends AbstractDaoTests {
     }
 
     @Test
+    public void queryStocksForCandleSync(@Autowired StockDao dao,
+                                         @Autowired StockDelistedDao delistedDao) {
+        final LocalDate today;
+        today = LocalDate.now();
+
+        final Stock normal;
+        normal = newStock(uniqueCode());
+        normal.listingDate = today.minusYears(1);
+        dao.save(normal);
+
+        final Stock unknown;
+        unknown = newStock(uniqueCode());
+        unknown.status = StockStatus.UNKNOWN;
+        unknown.listingDate = today.minusYears(1);
+        dao.save(unknown);
+
+        final Stock futureListing;
+        futureListing = newStock(uniqueCode());
+        futureListing.listingDate = today.plusDays(5);
+        dao.save(futureListing);
+
+        final Stock futureDelisted;
+        futureDelisted = newStock(uniqueCode());
+        futureDelisted.listingDate = today.minusYears(1);
+        dao.save(futureDelisted);
+        final StockDelisted futureDelistedRow;
+        futureDelistedRow = newDelisted(futureDelisted, today.plusDays(5));
+        delistedDao.batchSaveWithOnConflictDoNothing(List.of(futureDelistedRow));
+
+        final List<Stock> stocks;
+        stocks = dao.queryStocksForCandleSync();
+        assertTrue(stocks.stream().anyMatch(item -> item.id == normal.id),
+                "a normal listed stock must be selected");
+        assertTrue(stocks.stream().anyMatch(item -> item.id == futureDelisted.id),
+                "a future delisting must not exclude the stock");
+        assertFalse(stocks.stream().anyMatch(item -> item.id == unknown.id),
+                "an unknown stock must not be selected");
+        assertFalse(stocks.stream().anyMatch(item -> item.id == futureListing.id),
+                "a stock not listed yet must not be selected");
+    }
+
+    private static StockDelisted newDelisted(Stock stock, LocalDate delistingDate) {
+        final StockDelisted delisted;
+        delisted = new StockDelisted();
+
+        delisted.exchange = stock.exchange;
+        delisted.code = stock.code;
+        delisted.name = stock.name;
+        delisted.delistingDate = delistingDate;
+        return delisted;
+    }
+
+    @Test
     public void queryStockMap(@Autowired StockDao dao) {
         final Stock stock;
         stock = newStock(uniqueCode());

@@ -9,7 +9,7 @@ import io.zoro.stock.domain.Exchange;
 /// |------------------------|----------|
 /// | `60`, `68`, `90`       | `SHSE`   |
 /// | `00`, `30`, `20`       | `SZSE`   |
-/// | `43`, `83`, `87`, `92` | `BJSE`   |
+/// | `43`, `83`, `87`, `88`, `92` | `BJSE`   |
 ///
 /// Every mapping is exact: an unknown prefix, exchange or board code raises
 /// {@link IllegalArgumentException} instead of falling back to a guessed value, so a
@@ -56,7 +56,7 @@ public abstract class SyncConstants {
             case "60", "68", "90" -> Exchange.SH;
 
             case "00", "30", "20" -> Exchange.SZ;
-            case "43", "83", "87", "92" -> Exchange.BJ;
+            case "43", "83", "87", "88", "92" -> Exchange.BJ;
             default -> throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
         }; // switch
 
