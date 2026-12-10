@@ -19,6 +19,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -64,6 +65,9 @@ public class AkToolsClientImpl implements AkToolsClient {
     private final Semaphore semaphore;
 
     private final AtomicLong lastRequestMillis = new AtomicLong(0L);
+
+    /// 东方财富 K 线接口的限流截止时间；在此之前直接走腾讯。
+    private volatile @Nullable Instant eastmoneyCandleBlockedUntil;
 
     public AkToolsClientImpl(AkToolsProperties properties) {
         this.properties = properties;
@@ -111,6 +115,45 @@ public class AkToolsClientImpl implements AkToolsClient {
     @Override
     public List<AkDailyCandleInfo> dailyCandles(Exchange exchange, String code,
                                                 LocalDate startDate, LocalDate endDate) {
+        final Instant blockedUntil;
+        blockedUntil = this.eastmoneyCandleBlockedUntil;
+
+        final List<AkDailyCandleInfo> rows;
+        if (blockedUntil != null && Instant.now().isBefore(blockedUntil)) {
+            rows = txDailyCandles(exchange, code, startDate, endDate);
+        } else {
+            rows = emOrTxDailyCandles(exchange, code, startDate, endDate);
+        }
+
+        return rows;
+    }
+
+    /// 优先请求东方财富；限流时记录冷却时间并改用腾讯。
+    ///
+    /// @see AkToolsClientImpl#dailyCandles
+    private List<AkDailyCandleInfo> emOrTxDailyCandles(Exchange exchange, String code,
+                                                       LocalDate startDate, LocalDate endDate) {
+        List<AkDailyCandleInfo> rows;
+        try {
+            rows = emDailyCandles(exchange, code, startDate, endDate);
+        } catch (AkToolsRateLimitException e) {
+            final Instant until;
+            until = Instant.now().plus(this.properties.eastmoneyCandleCooldown);
+            this.eastmoneyCandleBlockedUntil = until;
+
+            LOG.warn("Eastmoney candle API rate limited, using Tencent until {}: {}",
+                    until, e.getMessage());
+            rows = txDailyCandles(exchange, code, startDate, endDate);
+        }
+
+        return rows;
+    }
+
+    /// 从东方财富拉取不复权日线。
+    ///
+    /// @see AkToolsClientImpl#dailyCandles
+    private List<AkDailyCandleInfo> emDailyCandles(Exchange exchange, String code,
+                                                   LocalDate startDate, LocalDate endDate) {
         final Map<String, Object> query;
         query = Map.of(
                 "symbol", code,
@@ -119,13 +162,9 @@ public class AkToolsClientImpl implements AkToolsClient {
                 "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE),
                 "adjust", "");
 
-        try {
-            return getArray("stock_zh_a_hist_em", query).stream()
-                    .map(row -> toEmCandleInfo(row, exchange, code))
-                    .toList();
-        } catch (AkToolsRateLimitException e) {
-            return txDailyCandles(exchange, code, startDate, endDate);
-        }
+        return getArray("stock_zh_a_hist_em", query).stream()
+                .map(row -> toEmCandleInfo(row, exchange, code))
+                .toList();
     }
 
     /// 东方财富限流时改用腾讯接口；成交量由股换算为手，换手率由小数换算为百分比。
