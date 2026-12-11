@@ -1,11 +1,15 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockDelisted;
 import io.zoro.stock.domain.StockStatus;
 import io.zoro.stock.support.StockKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.Rollback;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,7 +19,11 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// {@link StockDao} 集成测试。
-public class StockDaoTests extends AbstractDaoTests {
+@SpringBootTest(classes = StockApp.class,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@Transactional
+@Rollback
+public class StockDaoTests extends DaoTestSupport {
 
     @Test
     public void saveStock(@Autowired StockDao dao) {

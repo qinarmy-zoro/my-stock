@@ -1,18 +1,25 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.StockDelisted;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.Rollback;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /// {@link StockDelistedDao} 集成测试。
-public class StockDelistedDaoTests extends AbstractDaoTests {
+@SpringBootTest(classes = StockApp.class,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@Transactional
+@Rollback
+public class StockDelistedDaoTests extends DaoTestSupport {
 
     @Test
     public void batchSaveWithOnConflictIgnore(@Autowired StockDelistedDao dao) {
@@ -26,15 +33,14 @@ public class StockDelistedDaoTests extends AbstractDaoTests {
 
         dao.batchSaveWithOnConflictDoNothing(List.of(first, duplicate));
 
-        assertEquals(1L, dao.rowCount(StockDelisted.class),
-                "unique (exchange, code) must keep only one delisted row");
+        final List<StockDelisted> rows;
+        rows = dao.findAll(StockDelisted.class).stream()
+                .filter(item -> code.equals(item.code))
+                .toList();
+        assertEquals(1, rows.size(), "unique (exchange, code) must keep only one delisted row");
 
         final StockDelisted found;
-        found = dao.findAll(StockDelisted.class).stream()
-                .filter(item -> code.equals(item.code))
-                .findFirst()
-                .orElse(null);
-        assertNotNull(found);
+        found = rows.getFirst();
         assertEquals(Exchange.SH, found.exchange);
     }
 
