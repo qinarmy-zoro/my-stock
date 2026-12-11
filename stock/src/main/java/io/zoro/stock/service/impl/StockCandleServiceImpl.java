@@ -75,9 +75,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         } // loop
 
 
-        if (DateUtils.isNeedSavePullLog(now)) {
-            this.dataPullLogService.savePullLog(today, PullType.CANDLE);
-        }
+        this.dataPullLogService.savePullLogIfNeed(today, PullType.CANDLE);
 
     }
 

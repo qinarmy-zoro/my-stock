@@ -6,12 +6,14 @@ import io.zoro.stock.dao.DataPullLogDao;
 import io.zoro.stock.domain.DataPullLog;
 import io.zoro.stock.domain.PullType;
 import io.zoro.stock.service.DataPullLogService;
+import io.zoro.stock.support.DateUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service("dataPullLogService")
@@ -38,7 +40,13 @@ public class DataPullLogServiceImpl extends ArmyBaseService implements DataPullL
     }
 
     @Override
-    public void savePullLog(LocalDate date, PullType pullType) {
+    public void savePullLogIfNeed(LocalDate date, PullType pullType) {
+        final LocalDateTime now = LocalDateTime.now();
+
+        if (now.toLocalDate().equals(date) && !DateUtils.isNeedSavePullLog(now)) {
+            return;
+        }
+
         final DataPullLog dataPullLog = new DataPullLog();
         dataPullLog.date = date;
         dataPullLog.pullType = pullType;

@@ -11,7 +11,6 @@ import io.zoro.stock.service.StockService;
 import io.zoro.stock.service.StockSuspensionService;
 import io.zoro.stock.support.AkStockInfo;
 import io.zoro.stock.support.AkToolsClient;
-import io.zoro.stock.support.DateUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -75,9 +74,7 @@ public class StockServiceImpl extends ArmyBaseService implements StockService {
             this.stockDao.updateDelistedStatus();
         });
 
-        if (DateUtils.isNeedSavePullLog(now)) {
-            this.dataPullLogService.savePullLog(today, PullType.STOCK);
-        }
+        this.dataPullLogService.savePullLogIfNeed(today, PullType.STOCK);
 
     }
 
