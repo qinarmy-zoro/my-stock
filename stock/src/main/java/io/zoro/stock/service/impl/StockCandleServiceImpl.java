@@ -59,7 +59,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         final LocalDateTime now = LocalDateTime.now();
         final LocalDate today = now.toLocalDate();
 
-        if (dontNeedPullData(today)) {
+        if (this.dataPullLogService.existsPullLog(today, PullType.CANDLE)) {
             return;
         }
 
@@ -82,15 +82,6 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
     }
 
 
-    /// @see StockCandleServiceImpl#syncCandles
-    private boolean dontNeedPullData(LocalDate today) {
-        final LocalDate lastTradeDate;
-        lastTradeDate = this.transactionTemplate.executeSingle(true,
-                _ -> this.candleDao.lastTradeDate());
-
-        return DateUtils.isWeekdayAfterLastTradeDate(today, lastTradeDate)
-                || this.dataPullLogService.existsPullLog(today, PullType.CANDLE);
-    }
 
     /// @see StockCandleServiceImpl#syncCandles
     private void syncOneStock(Stock stock, LocalDate endDate) {
