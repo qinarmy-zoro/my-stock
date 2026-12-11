@@ -15,7 +15,7 @@ import java.time.Duration;
 ///     read-timeout: 120s
 ///     concurrency: 4
 ///     request-interval-ms: 200
-///     eastmoney-candle-cooldown: 30m
+///     eastmoney-candle-cooldown: 15m
 /// ```
 ///
 /// ### Binding
@@ -34,7 +34,7 @@ public class AkToolsProperties {
 
     public long requestIntervalMs = 200L;
 
-    public Duration eastmoneyCandleCooldown = Duration.ofMinutes(30);
+    public Duration eastmoneyCandleCooldown = Duration.ofMinutes(15);
 
     public String getBaseUrl() {
         final String value;

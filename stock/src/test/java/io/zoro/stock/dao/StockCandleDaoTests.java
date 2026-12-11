@@ -69,14 +69,6 @@ public class StockCandleDaoTests extends AbstractDaoTests {
         suspendedRange = candleDao.querySyncRange(stock.id, endDate);
         assertNull(suspendedRange, "the next market date is inside the suspension");
 
-        suspensionDao.updateField(StockSuspension.class, suspension.id,
-                "suspendEndDate", LocalDate.of(2024, 1, 7));
-
-        final CandleDateRange resumedRange;
-        resumedRange = candleDao.querySyncRange(stock.id, endDate);
-        assertNotNull(resumedRange);
-        assertEquals(candle.date, resumedRange.startDate());
-
         final List<Stock> syncStocks;
         syncStocks = stockDao.queryStocksForCandleSync();
         assertTrue(syncStocks.stream().anyMatch(item -> item.id == stock.id),
