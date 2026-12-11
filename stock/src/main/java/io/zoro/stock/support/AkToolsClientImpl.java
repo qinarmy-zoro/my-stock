@@ -23,12 +23,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /// `AkToolsClient` 的默认实现：基于 JDK `HttpClient` 的 HTTP 传输层。
 ///
@@ -93,10 +91,14 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     @Override
     public List<AkDelistedStockInfo> delistedStocks() {
+
+        final Set<AkDelistedStockInfo> shSet, szSet;
+        shSet = fetchDelistedStocks("stock_info_sh_delist", Map.of("symbol", "全部"), Exchange.SH);
+        szSet = fetchDelistedStocks("stock_info_sz_delist", Map.of("symbol", "终止上市公司"), Exchange.SZ);
         final List<AkDelistedStockInfo> rows;
-        rows = new ArrayList<>();
-        rows.addAll(fetchDelistedStocks("stock_info_sh_delist", Map.of("symbol", "全部"), Exchange.SH));
-        rows.addAll(fetchDelistedStocks("stock_info_sz_delist", Map.of("symbol", "终止上市公司"), Exchange.SZ));
+        rows = new ArrayList<>(shSet.size() + szSet.size());
+        rows.addAll(shSet);
+        rows.addAll(szSet);
         return rows;
     }
 
@@ -105,10 +107,15 @@ public class AkToolsClientImpl implements AkToolsClient {
         final String dateText;
         dateText = date.format(DateTimeFormatter.BASIC_ISO_DATE);
 
+        final Set<AkSuspensionInfo> set;
+        set = fetchEastmoneySuspensions(dateText);
+
+
         final List<AkSuspensionInfo> rows;
-        rows = new ArrayList<>();
-        rows.addAll(fetchEastmoneySuspensions(dateText));
-        rows.addAll(fetchBaiduSuspensions(dateText));
+        rows = new ArrayList<>(set.size());
+
+        rows.addAll(set);
+        rows.sort(Comparator.comparing(AkSuspensionInfo::getSequenceForSort));
         return rows;
     }
 
@@ -312,11 +319,11 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     /// @see AkToolsClientImpl#delistedStocks
-    private List<AkDelistedStockInfo> fetchDelistedStocks(String apiName, Map<String, Object> query,
+    private Set<AkDelistedStockInfo> fetchDelistedStocks(String apiName, Map<String, Object> query,
                                                           Exchange exchange) {
         return getArray(apiName, query).stream()
                 .map(row -> toDelistedStockInfo(row, exchange))
-                .toList();
+                .collect(Collectors.toSet());
     }
 
     /// @see AkToolsClientImpl#fetchDelistedStocks
@@ -334,18 +341,72 @@ public class AkToolsClientImpl implements AkToolsClient {
         return info;
     }
 
+    /// 上游可能返回重复的 `(exchange, code)`，在客户端边界按业务键去重。
+    ///
+    /// @see AkToolsClientImpl#delistedStocks
+    private static List<AkDelistedStockInfo> deduplicateDelisted(List<AkDelistedStockInfo> rows) {
+        final Map<AkDelistedStockInfo, AkDelistedStockInfo> unique;
+        unique = new LinkedHashMap<>(rows.size());
+
+        for (AkDelistedStockInfo info : rows) {
+            final AkDelistedStockInfo existing;
+            existing = unique.putIfAbsent(info, info);
+            if (existing != null) {
+                if (existing.name == null) {
+                    existing.name = info.name;
+                }
+                if (existing.listingDate == null) {
+                    existing.listingDate = info.listingDate;
+                }
+                if (existing.delistingDate == null) {
+                    existing.delistingDate = info.delistingDate;
+                }
+            }
+        } // loop
+
+        return new ArrayList<>(unique.values());
+    }
+
+    /// 上游可能返回重复的 `(exchange, code, suspendStartDate)`，在客户端边界去重。
+    ///
     /// @see AkToolsClientImpl#suspendedStocks
-    private List<AkSuspensionInfo> fetchEastmoneySuspensions(String dateText) {
-        return getArray("stock_tfp_em", Map.of("date", dateText)).stream()
-                .map(this::toEastmoneySuspensionInfo)
-                .toList();
+    private static List<AkSuspensionInfo> deduplicateSuspensions(List<AkSuspensionInfo> rows) {
+        final Map<AkSuspensionInfo, AkSuspensionInfo> unique;
+        unique = new LinkedHashMap<>(rows.size());
+
+        for (AkSuspensionInfo info : rows) {
+            final AkSuspensionInfo existing;
+            existing = unique.putIfAbsent(info, info);
+            if (existing != null) {
+                if (existing.name == null) {
+                    existing.name = info.name;
+                }
+                if (existing.suspendEndDate == null) {
+                    existing.suspendEndDate = info.suspendEndDate;
+                }
+                if (existing.expectedResumeDate == null) {
+                    existing.expectedResumeDate = info.expectedResumeDate;
+                }
+                if (existing.suspendPeriod == null) {
+                    existing.suspendPeriod = info.suspendPeriod;
+                }
+                if (existing.suspendReason == null) {
+                    existing.suspendReason = info.suspendReason;
+                }
+                if (existing.market == null) {
+                    existing.market = info.market;
+                }
+            }
+        } // loop
+
+        return new ArrayList<>(unique.values());
     }
 
     /// @see AkToolsClientImpl#suspendedStocks
-    private List<AkSuspensionInfo> fetchBaiduSuspensions(String dateText) {
-        return getArray("stock_calendar_suspend_baidu", Map.of("date", dateText)).stream()
-                .map(this::toBaiduSuspensionInfo)
-                .toList();
+    private Set<AkSuspensionInfo> fetchEastmoneySuspensions(String dateText) {
+        return getArray("stock_tfp_em", Map.of("date", dateText)).stream()
+                .map(this::toEastmoneySuspensionInfo)
+                .collect(Collectors.toSet());
     }
 
     /// @see AkToolsClientImpl#fetchEastmoneySuspensions
@@ -372,35 +433,6 @@ public class AkToolsClientImpl implements AkToolsClient {
         info.market = AkToolsRowReader.str(row, "所属市场");
         info.exchange = exchangeOf(info.market);
         info.expectedResumeDate = AkToolsRowReader.date(row, "预计复牌时间");
-
-        return info;
-    }
-
-    /// @see AkToolsClientImpl#fetchBaiduSuspensions
-    private AkSuspensionInfo toBaiduSuspensionInfo(Map<String, Object> row) {
-        final AkSuspensionInfo info;
-        info = new AkSuspensionInfo();
-
-        info.source = SuspensionSource.BAIDU;
-        info.code = AkToolsRowReader.str(row, "股票代码");
-        info.name = AkToolsRowReader.str(row, "股票简称");
-        info.exchange = exchangeOf(AkToolsRowReader.str(row, "交易所代码"));
-
-        info.suspendStartDate = AkToolsRowReader.date(row, "停牌时间");
-        info.resumeDate = AkToolsRowReader.date(row, "复牌时间");
-        info.suspendDescription = AkToolsRowReader.str(row, "停牌事项说明");
-
-        final BigDecimal marketValue;
-        marketValue = AkToolsRowReader.decimal(row, "市值");
-        if (marketValue != null) {
-            info.marketValue = marketValue.longValue();
-        }
-
-        info.announcementDate = AkToolsRowReader.date(row, "公告日期");
-        info.announcementTime = AkToolsRowReader.str(row, "公告时间");
-        info.securityType = AkToolsRowReader.str(row, "证券类型");
-        info.marketType = AkToolsRowReader.str(row, "市场类型");
-        info.skip = AkToolsRowReader.str(row, "是否跳过");
 
         return info;
     }
@@ -445,7 +477,6 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// @param apiName akshare 接口名（相对路径）
     /// @param query   查询参数，可为 `null`
     /// @return 解析后的行列表，永不为 `null`
-    ///
     /// @see AkToolsClientImpl#dailyCandle
     /// @see AkToolsClientImpl#companyProfile
     /// @see AkToolsClientImpl#stockIpoInfo
@@ -676,7 +707,6 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     /// @see AkToolsClientImpl#toEastmoneySuspensionInfo
-    /// @see AkToolsClientImpl#toBaiduSuspensionInfo
     private static @Nullable Exchange exchangeOf(@Nullable String value) {
         final Exchange exchange;
         if (value == null || "NQ".equals(value)) {

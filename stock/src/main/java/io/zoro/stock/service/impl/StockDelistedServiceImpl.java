@@ -47,7 +47,7 @@ public class StockDelistedServiceImpl extends ArmyBaseService implements StockDe
                 .toList();
 
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false,
-                _ -> this.delistedDao.batchSaveWithOnConflictDoNothing(delisted));
+                _ -> this.delistedDao.batchSaveOrUpdateDelisted(delisted));
 
         return delisted;
     }

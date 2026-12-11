@@ -7,6 +7,8 @@ public enum SuspensionSource {
     EASTMONEY,
 
     /// 百度股市通 `stock_calendar_suspend_baidu`。
+    ///
+    /// 历史数据来源；当前同步只写入东方财富，不再新增百度记录。
     BAIDU
 
 }

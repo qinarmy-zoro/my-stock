@@ -1,7 +1,6 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Expression;
-import io.army.criteria.IPredicate;
 import io.army.criteria.Select;
 import io.army.criteria.Update;
 import io.army.criteria.impl.Postgres;
@@ -90,14 +89,6 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
 
         final Expression todayExpr = SQLs.literal(LocalDateType.INSTANCE, today);
 
-        final IPredicate resumePredicate, endPredicate;
-        endPredicate = StockSuspension_.suspendEndDate.isNotNull()
-                .and(StockSuspension_.suspendEndDate.lessEqual(todayExpr));
-
-        resumePredicate = StockSuspension_.suspendEndDate.isNotNull()
-                .and(StockSuspension_.resumeDate.isNotNull())
-                .and(StockSuspension_.resumeDate.lessEqual(todayExpr));
-
         final Update stmt;
         stmt = Postgres.singleUpdate()
                 .with(w).as(ws -> ws.select(s -> s.space(Stock_.id)
@@ -107,7 +98,9 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
                                 .join(SQLs.LATERAL, SQLs.subQuery()
                                         .select(StockSuspension_.stockId)
                                         .comma(SQLs.cases()
-                                                .when(SQLs.bracket(endPredicate).or(SQLs.bracket(resumePredicate)))
+                                                .when(StockSuspension_.suspendEndDate.isNotNull()
+                                                        .and(StockSuspension_.suspendEndDate.lessEqual(todayExpr))
+                                                )
                                                 .then(StockStatus.NORMAL)
                                                 .elseValue(StockStatus.STOPT)
                                                 .end(Stock_.status.mappingType())

@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /// {@link StockService#syncAllStocks()} 集成测试。
-@SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
-public class StockSyncServiceTests {
+@SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.NEVER)
+public class StockServiceTests {
 
 
     @Transactional(propagation = Propagation.NEVER)

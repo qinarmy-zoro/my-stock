@@ -9,8 +9,8 @@ import java.time.LocalDate;
 
 /// 表示一条 **停牌/复牌记录** 的领域实体。
 ///
-/// 映射到 `stock_db.stock_suspension`，将东方财富与百度的
-/// 停复牌数据源合并到一张表。
+/// 映射到 `stock_db.stock_suspension`。历史数据可能包含东方财富和百度两个来源，
+/// 当前同步只写入东方财富。
 ///
 /// ### 非持久化字段
 /// `code` / `name` / `exchange` 不是数据库列。它们由 API 返回行填充，
@@ -48,9 +48,6 @@ public class StockSuspension extends BaseDomain<StockSuspension> {
 
     @Column(comment = "停牌截止日期")
     public @Nullable LocalDate suspendEndDate;
-
-    @Column(comment = "复牌日期")
-    public @Nullable LocalDate resumeDate;
 
     @Column(comment = "预计复牌日期")
     public @Nullable LocalDate expectedResumeDate;

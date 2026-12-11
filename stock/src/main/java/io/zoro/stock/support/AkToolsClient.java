@@ -84,18 +84,16 @@ public interface AkToolsClient {
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
     List<AkDelistedStockInfo> delistedStocks();
 
-    /// 拉取指定交易日的停复牌信息，合并两个来源：
+    /// 拉取指定交易日的停复牌信息，数据来源为东方财富 `stock_tfp_em`。
     ///
-    /// - `stock_tfp_em`（东方财富，沪深 A 股）
-    /// - `stock_calendar_suspend_baidu`（百度股市通，包含新三板等更广的市场）
-    ///
-    /// **功能**：返回该日期有停牌/复牌记录的股票、停牌期限/事项、所属市场及复牌时间。
+    /// **功能**：返回该日期有停牌/复牌记录的股票、停牌期限/原因、所属市场、
+    /// 停牌截止日期和预计复牌日期。
     ///
     /// **注意事项**：
     /// - `date` 按 `yyyyMMdd` 传给上游；
-    /// - 两个来源的字段不同，统一映射为 {@link AkSuspensionInfo}，用 `source` 区分来源；
     /// - 只返回该日期命中的记录，不复用其它日期的数据；
-    /// - 停牌截止时间、复牌时间在连续停牌或尚未确定复牌日时可能为空。
+    /// - `停牌截止时间` 和 `预计复牌时间` 在连续停牌或尚未确定复牌日时可能为空；
+    /// - 映射字段见 {@link AkSuspensionInfo}。
     ///
     /// @param date 查询日期
     /// @return 停复牌记录，永不为 `null`；上游无记录时为空列表

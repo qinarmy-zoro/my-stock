@@ -5,20 +5,14 @@ import io.zoro.stock.domain.SuspensionSource;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
+import java.util.Objects;
 
-/// 停复牌信息中的一行，合并东方财富与百度股市通两个来源。
+/// 停复牌信息中的一行，数据来自东方财富 `stock_tfp_em`。
 ///
-/// 数据来源：
-///
-/// - 东方财富 `stock_tfp_em`（`source=EASTMONEY`）
-/// - 百度股市通 `stock_calendar_suspend_baidu`（`source=BAIDU`）
-///
-/// 两个来源的字段不同，本类取并集；某个来源没有的字段保持 `null`。
+/// 每个字段对应接口返回的一列；上游没有返回或无法解析时保持 `null`。
 public class AkSuspensionInfo {
 
-    /// 数据来源，用于区分字段归属。
-    ///
-    /// 可选性：否，映射时必定赋值。
+    /// 数据来源，当前固定为 `EASTMONEY`。
     public SuspensionSource source;
 
     /// 东方财富返回的序号。
@@ -29,26 +23,22 @@ public class AkSuspensionInfo {
 
     /// 股票代码。
     ///
-    /// 官方列名：`代码`（东方财富）、`股票代码`（百度）。
-    /// 官方类型：`str`。可选性：否，两个接口都返回代码列。
+    /// 官方列名：`代码`；官方类型：`str`。可选性：否，接口固定返回。
     public String code;
 
     /// 股票简称。
     ///
-    /// 官方列名：`名称`（东方财富）、`股票简称`（百度）。
-    /// 官方类型：`str`。可选性：否，两个接口都返回简称列。
+    /// 官方列名：`名称`；官方类型：`str`。可选性：否，接口固定返回。
     public String name;
 
     /// 交易所代码。
     ///
-    /// 官方列名：`交易所代码`；官方类型：`str`。例如百度返回的 `NQ`。
-    /// 可选性：是，仅百度接口返回；已转换为 {@link Exchange}，无法对应时保持 `null`。
+    /// 由东方财富 `所属市场` 推断；无法对应时保持 `null`。
     public @Nullable Exchange exchange;
 
     /// 停牌开始日期。
     ///
-    /// 官方列名：`停牌时间`；官方类型：日期。
-    /// 可选性：否，两个接口都返回该列；值可能为空。
+    /// 官方列名：`停牌时间`；官方类型：日期；上游可能返回空值。
     public @Nullable LocalDate suspendStartDate;
 
     /// 停牌截止日期。
@@ -56,12 +46,6 @@ public class AkSuspensionInfo {
     /// 官方列名：`停牌截止时间`；官方类型：日期。
     /// 可选性：是，仅东方财富接口返回。
     public @Nullable LocalDate suspendEndDate;
-
-    /// 复牌日期（百度）。
-    ///
-    /// 官方列名：`复牌时间`；官方类型：日期；未复牌时为 `-`，映射为 `null`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable LocalDate resumeDate;
 
     /// 预计复牌日期（东方财富）。
     ///
@@ -81,52 +65,40 @@ public class AkSuspensionInfo {
     /// 可选性：是，仅东方财富接口返回。
     public @Nullable String suspendReason;
 
-    /// 停牌事项说明（百度）。
-    ///
-    /// 官方列名：`停牌事项说明`；官方类型：`str`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable String suspendDescription;
-
     /// 所属市场（东方财富），例如 `上交所主板`。
     ///
     /// 官方列名：`所属市场`；官方类型：`str`。
     /// 可选性：是，仅东方财富接口返回。
     public @Nullable String market;
 
-    /// 市场类型（百度），例如 `ab`。
-    ///
-    /// 官方列名：`市场类型`；官方类型：`str`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable String marketType;
 
-    /// 市值（百度），单位：元。
-    ///
-    /// 官方列名：`市值`；官方类型：数值文本。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable Long marketValue;
+    long getSequenceForSort() {
+        Long value = this.sequence;
+        return value == null ? 0L : value;
+    }
 
-    /// 公告日期（百度）。
-    ///
-    /// 官方列名：`公告日期`；官方类型：日期。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable LocalDate announcementDate;
+    /// 同一来源、交易所、代码和停牌开始日期视为同一条记录。
+    @Override
+    public boolean equals(Object obj) {
+        final boolean match;
+        if (obj == this) {
+            match = true;
+        } else if (obj instanceof AkSuspensionInfo other) {
+            match = this.source == other.source
+                    && this.exchange == other.exchange
+                    && Objects.equals(this.code, other.code)
+                    && Objects.equals(this.suspendStartDate, other.suspendStartDate);
+        } else {
+            match = false;
+        }
 
-    /// 公告时间（百度）。
-    ///
-    /// 官方列名：`公告时间`；官方类型：`str`；未披露时为 `--`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable String announcementTime;
+        return match;
+    }
 
-    /// 证券类型（百度），例如 `stock`。
-    ///
-    /// 官方列名：`证券类型`；官方类型：`str`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable String securityType;
-
-    /// 是否跳过（百度），原始值为 `1` / `0`。
-    ///
-    /// 官方列名：`是否跳过`；官方类型：`str`。
-    /// 可选性：是，仅百度接口返回。
-    public @Nullable String skip;
+    /// @see AkSuspensionInfo#equals
+    @Override
+    public int hashCode() {
+        return Objects.hash(this.source, this.exchange, this.code, this.suspendStartDate);
+    }
 
 }

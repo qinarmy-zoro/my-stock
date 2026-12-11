@@ -1,5 +1,6 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.StockDelisted;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// {@link StockDelistedDao} 集成测试。
-@SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@SpringBootTest(classes = StockApp.class,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @Transactional
 @Rollback
 public class StockDelistedDaoTests extends DaoTestSupport {

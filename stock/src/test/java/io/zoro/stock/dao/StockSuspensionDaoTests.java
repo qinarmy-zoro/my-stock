@@ -1,5 +1,6 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// {@link StockSuspensionDao} 集成测试。
-@SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@SpringBootTest(classes = StockApp.class,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @Transactional
 @Rollback
 public class StockSuspensionDaoTests extends DaoTestSupport {
@@ -35,7 +37,7 @@ public class StockSuspensionDaoTests extends DaoTestSupport {
         second = newSuspension(other.exchange, other.code, "second");
         final StockSuspension duplicate;
         duplicate = newSuspension(stock.exchange, stock.code, "duplicate");
-        dao.batchSaveWithStockIdSubQuery(List.of(first, second, duplicate));
+        dao.batchSaveOrUpdateSuspensions(List.of(first, second, duplicate));
 
         final List<StockSuspension> rows;
         rows = dao.findAll(StockSuspension.class).stream()

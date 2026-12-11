@@ -1,5 +1,6 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.StockSuspensionSync;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /// {@link StockSuspensionSyncDao} 集成测试。
-@SpringBootTest(useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@SpringBootTest(classes = StockApp.class,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @Transactional
 @Rollback
 public class StockSuspensionSyncDaoTests extends DaoTestSupport {

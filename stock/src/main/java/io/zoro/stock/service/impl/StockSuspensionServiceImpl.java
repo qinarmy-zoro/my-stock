@@ -129,7 +129,7 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
 
         try {
             this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
-                this.suspensionDao.batchSaveWithStockIdSubQuery(suspensions);
+                this.suspensionDao.batchSaveOrUpdateSuspensions(suspensions);
                 markSynced(date);
             });
         } catch (RuntimeException e) {
@@ -169,22 +169,14 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
 
         suspension.suspendStartDate = info.suspendStartDate;
         suspension.suspendEndDate = info.suspendEndDate;
-        suspension.resumeDate = info.resumeDate;
         suspension.expectedResumeDate = info.expectedResumeDate;
 
         suspension.sourceSequence = info.sequence;
         suspension.suspendPeriod = info.suspendPeriod;
         suspension.suspendReason = info.suspendReason;
-        suspension.suspendDescription = info.suspendDescription;
 
         suspension.market = info.market;
-        suspension.marketType = info.marketType;
-        suspension.marketValue = info.marketValue;
-        suspension.announcementDate = info.announcementDate;
-        suspension.announcementTime = info.announcementTime;
 
-        suspension.securityType = info.securityType;
-        suspension.skipFlag = info.skip;
 
         return suspension;
     }
