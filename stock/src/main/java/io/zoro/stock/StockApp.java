@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @EnableConfigurationProperties(AkToolsProperties.class)
 public class StockApp {
 
-    public static void main(String[] args) {
+    static void main(String[] args) {
         SpringApplication.run(StockApp.class, args);
     }
 }

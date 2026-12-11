@@ -14,6 +14,8 @@ import io.zoro.stock.support.AkToolsClient;
 import io.zoro.stock.support.StockKeys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,7 +29,8 @@ import java.util.Map;
 
 /// 拉取停牌/复牌记录并存入 `stock_suspension`。
 @Service("stockSuspensionService")
-public class StockSuspensionServiceImpl extends ArmyBaseService implements StockSuspensionService {
+public class StockSuspensionServiceImpl extends ArmyBaseService implements StockSuspensionService,
+        EnvironmentAware {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSuspensionServiceImpl.class);
 
@@ -45,6 +48,8 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
     private final StockSuspensionDao suspensionDao;
 
     private final StockSuspensionSyncDao syncDao;
+
+    private Environment env;
 
     public StockSuspensionServiceImpl(TransactionTemplate transactionTemplate, AkToolsClient akToolsClient,
                                       StockDao stockDao, StockSuspensionDao suspensionDao,
@@ -73,10 +78,12 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
                 _ -> this.syncDao.findLatest());
 
         final LocalDate startDate;
-        if (latest == null) {
+        if (latest != null) {
+            startDate = latest.id.plusDays(1);
+        } else if (this.env.getProperty("stoc.suspensin.pull-all.on", Boolean.class, Boolean.FALSE)) {
             startDate = INITIAL_SYNC_DATE;
         } else {
-            startDate = latest.id.plusDays(1);
+            startDate = endDate.minusDays(this.env.getProperty("stoc.suspensin.pull.start-day-count", Integer.class, 14));
         }
 
         if (startDate.isAfter(endDate)) {
@@ -180,6 +187,12 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
         suspension.skipFlag = info.skip;
 
         return suspension;
+    }
+
+
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.env = environment;
     }
 
 }

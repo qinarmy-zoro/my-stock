@@ -14,5 +14,8 @@ public interface StockCandleDao extends BaseDao {
     /// @return 既无 K 线也无上市日期时返回 `null`
     @Nullable CandleDateRange querySyncRange(long stockId, LocalDate endDate);
 
+    @Nullable
+    LocalDate lastTradeDate();
+
 
 }

@@ -1,0 +1,13 @@
+package io.zoro.stock.service;
+
+import io.zoro.stock.domain.PullType;
+
+import java.time.LocalDate;
+
+public interface DataPullLogService extends BaseService {
+
+    boolean existsPullLog(LocalDate date, PullType pullType);
+
+    void savePullLog(LocalDate date, PullType pullType);
+
+}

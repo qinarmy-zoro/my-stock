@@ -2,24 +2,29 @@ package io.zoro.stock.service.impl;
 
 import io.army.spring.sync.TransactionTemplate;
 import io.zoro.stock.dao.StockDao;
+import io.zoro.stock.domain.PullType;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockStatus;
+import io.zoro.stock.service.DataPullLogService;
 import io.zoro.stock.service.StockDelistedService;
+import io.zoro.stock.service.StockService;
 import io.zoro.stock.service.StockSuspensionService;
-import io.zoro.stock.service.StockSyncService;
 import io.zoro.stock.support.AkStockInfo;
 import io.zoro.stock.support.AkToolsClient;
+import io.zoro.stock.support.DateUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 /// 同步股票主数据以及由之派生的停牌/退市状态。
 @Service("stockSyncService")
-public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService {
+public class StockServiceImpl extends ArmyBaseService implements StockService {
 
     private final StockDao stockDao;
 
@@ -27,17 +32,21 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
 
     private final StockDelistedService delistedService;
 
+    private final DataPullLogService dataPullLogService;
+
     private final AkToolsClient akToolsClient;
 
-    public StockSyncServiceImpl(TransactionTemplate transactionTemplate, StockDao stockDao,
-                                StockSuspensionService suspensionService,
-                                StockDelistedService delistedService,
-                                AkToolsClient akToolsClient) {
+    public StockServiceImpl(TransactionTemplate transactionTemplate, StockDao stockDao,
+                            StockSuspensionService suspensionService,
+                            StockDelistedService delistedService,
+                            DataPullLogService dataPullLogService,
+                            AkToolsClient akToolsClient) {
         super(transactionTemplate);
 
         this.stockDao = stockDao;
         this.suspensionService = suspensionService;
         this.delistedService = delistedService;
+        this.dataPullLogService = dataPullLogService;
         this.akToolsClient = akToolsClient;
     }
 
@@ -49,6 +58,13 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
     @Transactional(propagation = Propagation.NEVER)
     @Override
     public void syncAllStocks() {
+        final LocalDateTime now = LocalDateTime.now();
+        final LocalDate today = now.toLocalDate();
+
+        if (this.dataPullLogService.existsPullLog(today, PullType.STOCK)) {
+            return;
+        }
+
         insertNewStocks();
 
         this.suspensionService.syncTodaySuspensions();
@@ -58,9 +74,14 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
             this.stockDao.updateSuspensionStatus();
             this.stockDao.updateDelistedStatus();
         });
+
+        if (DateUtils.isNeedSavePullLog(now)) {
+            this.dataPullLogService.savePullLog(today, PullType.STOCK);
+        }
+
     }
 
-    /// @see StockSyncServiceImpl#syncAllStocks
+    /// @see StockServiceImpl#syncAllStocks
     private void insertNewStocks() {
         final List<AkStockInfo> rows;
         rows = this.akToolsClient.stockList();
@@ -81,7 +102,7 @@ public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncSe
         }
     }
 
-    /// @see StockSyncServiceImpl#insertNewStocks
+    /// @see StockServiceImpl#insertNewStocks
     private static Stock buildStock(AkStockInfo info) {
         final Stock stock;
         stock = new Stock();

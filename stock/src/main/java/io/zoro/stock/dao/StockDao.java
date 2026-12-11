@@ -4,7 +4,6 @@ import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import org.jspecify.annotations.Nullable;
 
-
 import java.util.List;
 import java.util.Map;
 
@@ -31,5 +30,6 @@ public interface StockDao extends BaseDao {
     /// `issue_price` 尚未回填的股票。
     ///
     List<Stock> queryStocksMissingIssuePrice();
+
 
 }

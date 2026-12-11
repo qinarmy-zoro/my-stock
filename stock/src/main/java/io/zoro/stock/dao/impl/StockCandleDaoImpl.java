@@ -88,10 +88,10 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                                                 .then(refField(maxDate, StockCandle_.DATE))
 
                                                 .when(refField(maxSuspend, StockSuspension_.SUSPEND_START_DATE).isNull())
-                                                .then(refField(maxDate, StockCandle_.DATE))
+                                                .then(refField(nextDate, StockCandle_.DATE))
 
                                                 .when(refField(nextDate, StockCandle_.DATE).less(refField(maxSuspend, StockSuspension_.SUSPEND_START_DATE)))
-                                                .then(refField(maxDate, StockCandle_.DATE))
+                                                .then(refField(nextDate, StockCandle_.DATE))
 
                                                 .when(refField(maxSuspend, StockSuspension_.SUSPEND_END_DATE).isNull())
                                                 .then(SQLs.NULL)
@@ -101,10 +101,10 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                                                 )
                                                 .then(SQLs.NULL)
 
-                                                .elseValue(refField(maxDate, StockCandle_.DATE))
+                                                .elseValue(refField(nextDate, StockCandle_.DATE))
                                                 .end(StockCandle_.date.mappingType())
                                                 .as(startDate)
-                                        )
+                                        ).comma(refField(maxDate, StockCandle_.STOCK_ID))
                                 )
                                 .from(maxDate)
                                 .leftJoin(LATERAL, SQLs.subQuery()
@@ -131,4 +131,16 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
     }
 
 
+    @Nullable
+    @Override
+    public LocalDate lastTradeDate() {
+        final Select stmt;
+        stmt = SQLs.query()
+                .select(StockCandle_.date)
+                .from(StockCandle_.T, AS, "t")
+                .orderBy(StockCandle_.date.desc())
+                .limit(CONST_1)
+                .asQuery();
+        return this.session().queryOne(stmt, LocalDate.class);
+    }
 }

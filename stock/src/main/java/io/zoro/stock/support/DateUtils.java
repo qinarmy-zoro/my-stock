@@ -1,7 +1,10 @@
 package io.zoro.stock.support;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /// 同步服务共用的交易日辅助方法。
@@ -34,6 +37,25 @@ public abstract class DateUtils {
         return endDate;
     }
 
+    public static boolean isAfterMarketClose(LocalTime time) {
+        return time.isAfter(CUTOFF);
+    }
+
+    public static boolean isNeedSavePullLog(LocalDateTime now) {
+        return isWeekend(now.toLocalDate()) || isAfterMarketClose(now.toLocalTime());
+    }
+
+    public static boolean isWeekdayAfterLastTradeDate(LocalDate date, @Nullable LocalDate lastTradeDate) {
+        if (lastTradeDate == null || lastTradeDate.getDayOfWeek() != DayOfWeek.FRIDAY) {
+            return false;
+        }
+
+        return switch (date.getDayOfWeek()) {
+            case SATURDAY -> date.minusDays(1).equals(lastTradeDate);
+            case SUNDAY -> date.minusDays(2).equals(lastTradeDate);
+            default -> false;
+        };
+    }
 
     public static boolean isWeekend(LocalDate date) {
         final DayOfWeek dayOfWeek;

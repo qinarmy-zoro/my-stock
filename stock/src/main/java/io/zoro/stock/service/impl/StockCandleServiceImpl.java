@@ -3,8 +3,10 @@ package io.zoro.stock.service.impl;
 import io.army.spring.sync.TransactionTemplate;
 import io.zoro.stock.dao.StockCandleDao;
 import io.zoro.stock.dao.StockDao;
+import io.zoro.stock.domain.PullType;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCandle;
+import io.zoro.stock.service.DataPullLogService;
 import io.zoro.stock.service.StockCandleService;
 import io.zoro.stock.support.*;
 import org.slf4j.Logger;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /// 从东方财富拉取未复权日 K 线并持久化。
@@ -27,15 +30,19 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
 
     private final StockCandleDao candleDao;
 
+    private final DataPullLogService dataPullLogService;
+
     private final AkToolsClient akToolsClient;
 
     public StockCandleServiceImpl(TransactionTemplate transactionTemplate,
                                   StockDao stockDao, StockCandleDao candleDao,
+                                  DataPullLogService dataPullLogService,
                                   AkToolsClient akToolsClient) {
         super(transactionTemplate);
 
         this.stockDao = stockDao;
         this.candleDao = candleDao;
+        this.dataPullLogService = dataPullLogService;
         this.akToolsClient = akToolsClient;
     }
 
@@ -44,9 +51,18 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         return this.candleDao;
     }
 
+
     @Transactional(propagation = Propagation.NEVER)
     @Override
     public void syncCandles() {
+
+        final LocalDateTime now = LocalDateTime.now();
+        final LocalDate today = now.toLocalDate();
+
+        if (dontNeedPullData(today)) {
+            return;
+        }
+
         final LocalDate endDate;
         endDate = DateUtils.lastCompletedTradeDate();
 
@@ -57,6 +73,23 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         for (Stock stock : stocks) {
             syncOneStock(stock, endDate);
         } // loop
+
+
+        if (DateUtils.isNeedSavePullLog(now)) {
+            this.dataPullLogService.savePullLog(today, PullType.CANDLE);
+        }
+
+    }
+
+
+    /// @see StockCandleServiceImpl#syncCandles
+    private boolean dontNeedPullData(LocalDate today) {
+        final LocalDate lastTradeDate;
+        lastTradeDate = this.transactionTemplate.executeSingle(true,
+                _ -> this.candleDao.lastTradeDate());
+
+        return DateUtils.isWeekdayAfterLastTradeDate(today, lastTradeDate)
+                || this.dataPullLogService.existsPullLog(today, PullType.CANDLE);
     }
 
     /// @see StockCandleServiceImpl#syncCandles
