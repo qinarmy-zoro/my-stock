@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/// Pulls the delisted-stock lists and stores every new `(exchange, code)` row.
+/// 拉取退市股票列表，并保存每一行新的 `(exchange, code)` 记录。
 @Service("stockDelistedService")
 public class StockDelistedServiceImpl extends ArmyBaseService implements StockDelistedService {
 

@@ -1,6 +1,6 @@
 package io.zoro.stock.dao;
 
-/// DAO for the delisted-stock snapshot table.
+/// 退市股票快照表的 DAO。
 public interface StockDelistedDao extends BaseDao {
 
 }

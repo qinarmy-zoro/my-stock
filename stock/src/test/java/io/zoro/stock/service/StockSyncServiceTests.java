@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/// Integration tests for {@link StockSyncService#syncAllStocks()}.
+/// {@link StockSyncService#syncAllStocks()} 集成测试。
 @SpringBootTest(classes = StockApp.class,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 

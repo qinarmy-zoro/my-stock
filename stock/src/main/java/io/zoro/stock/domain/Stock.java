@@ -7,23 +7,23 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/// Domain entity representing a **listed A-share stock**.
+/// 表示 **A 股上市股票** 的领域实体。
 ///
-/// Maps to `stock_db.stock` with a unique composite index on `(exchange, code)`.
-/// One row per stock, holding the identity, listing status and IPO issue price.
+/// 映射到 `stock_db.stock`，在 `(exchange, code)` 上建有唯一复合索引。
+/// 每只股票一行，保存身份信息、上市状态与 IPO 发行价。
 ///
-/// ### Table Schema Overview
-/// | Column           | Type           | Description                          |
+/// ### 表结构概览
+/// | 列名             | 类型           | 说明                                 |
 /// |------------------|----------------|--------------------------------------|
-/// | `id`             | `BIGINT`       | Snowflake-8 primary key              |
+/// | `id`             | `BIGINT`       | Snowflake-8 主键                     |
 /// | `exchange`       | `VARCHAR(10)`  | SHSE / SZSE / BJSE                   |
-/// | `code`           | `VARCHAR(15)`  | stock ticker                         |
-/// | `name`           | `VARCHAR(130)` | short name                           |
+/// | `code`           | `VARCHAR(15)`  | 股票代码                             |
+/// | `name`           | `VARCHAR(130)` | 股票简称                             |
 /// | `status`         | `VARCHAR(20)`  | {@link StockStatus}                  |
-/// | `board_id`       | `BIGINT`       | board id                             |
-/// | `industry_id`    | `BIGINT`       | industry id                          |
-/// | `listing_date`   | `DATE`         | listing date                         |
-/// | `issue_price`    | `NUMERIC(12,3)`| IPO issue price (yuan)               |
+/// | `board_id`       | `BIGINT`       | 板块 id                              |
+/// | `industry_id`    | `BIGINT`       | 行业 id                              |
+/// | `listing_date`   | `DATE`         | 上市日期                             |
+/// | `issue_price`    | `NUMERIC(12,3)`| IPO 发行价（元）                     |
 ///
 /// @see StockStatus
 /// @see BaseDomain

@@ -5,10 +5,10 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 
-/// Entry point of the **stock data extraction application**.
+/// **股票数据提取应用**的入口。
 ///
-/// ### Responsibilities
-/// - Bootstrap Spring Boot with datasource (Army + PostgreSQL)
+/// ### 职责
+/// - 使用数据源（Army + PostgreSQL）启动 Spring Boot
 
 @SpringBootApplication
 @EnableConfigurationProperties(AkToolsProperties.class)

@@ -2,18 +2,18 @@ package io.zoro.stock.support;
 
 import io.zoro.stock.domain.Exchange;
 
-/// Shared constants and helpers for stock code parsing and market prefix resolution.
+/// 股票代码解析与市场前缀解析共用的常量和辅助方法。
 ///
-/// ### Exchange rules
-/// | Prefix                 | Exchange |
-/// |------------------------|----------|
+/// ### 交易所规则
+/// | 前缀                         | 交易所   |
+/// |------------------------------|----------|
 /// | `60`, `68`, `90`       | `SHSE`   |
 /// | `00`, `30`, `20`       | `SZSE`   |
 /// | `43`, `83`, `87`, `88`, `92` | `BJSE`   |
 ///
-/// Every mapping is exact: an unknown prefix, exchange or board code raises
-/// {@link IllegalArgumentException} instead of falling back to a guessed value, so a
-/// mis-mapping can never be silently persisted.
+/// 所有映射都是精确的：遇到未知前缀、交易所或板块代码时抛出
+/// {@link IllegalArgumentException}，而不是退回到猜测值，因此错误的映射
+/// 不可能被静默写入数据库。
 public abstract class SyncConstants {
 
     private static final String MARKET_SH = "SH";
@@ -42,7 +42,7 @@ public abstract class SyncConstants {
         throw new UnsupportedOperationException();
     }
 
-    /// Resolve the exchange from a 6-digit A-share code.
+    /// 根据 6 位 A 股代码解析交易所。
     public static Exchange exchangeOf(final String code) {
         if (code == null || code.length() < 2) {
             throw new IllegalArgumentException("stock code is invalid: " + code);
@@ -63,7 +63,7 @@ public abstract class SyncConstants {
         return exchange;
     }
 
-    /// Resolve the akshare market prefix (`SH` / `SZ` / `BJ`) used by some APIs.
+    /// 解析部分接口使用的 akshare 市场前缀（`SH` / `SZ` / `BJ`）。
     public static String marketPrefix(final String code) {
         final Exchange exchange;
         exchange = exchangeOf(code);
@@ -79,7 +79,7 @@ public abstract class SyncConstants {
         return marketPrefix;
     }
 
-    /// Resolve the board code for a stock code (主板 / 科创板 / 创业板 / 北交所).
+    /// 解析股票代码对应的板块代码（主板 / 科创板 / 创业板 / 北交所）。
     public static String boardCodeOf(final String code) {
         final Exchange exchange;
         exchange = exchangeOf(code);
@@ -109,7 +109,7 @@ public abstract class SyncConstants {
         return boardCode;
     }
 
-    /// Resolve the board display name for a board code.
+    /// 解析板块代码对应的板块显示名称。
     public static String boardNameOf(final String boardCode) {
         final String boardName;
 

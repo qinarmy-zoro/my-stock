@@ -10,7 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Integration tests for {@link StockSuspensionDao}.
+/// {@link StockSuspensionDao} 集成测试。
 public class StockSuspensionDaoTests extends AbstractDaoTests {
 
     @Test

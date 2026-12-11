@@ -5,19 +5,19 @@ import io.army.annotation.MappedSuperclass;
 
 import java.time.LocalDateTime;
 
-/// Base domain class extending `MinBaseDomain` with **`updateTime`** and **`version`** managed fields.
+/// 基础领域类，继承 `MinBaseDomain`，提供 **`updateTime`** 与 **`version`** 两个托管字段。
 ///
-/// Provides optimistic locking support via the `version` field, which is automatically
-/// incremented by the Army framework on each UPDATE operation.
+/// 通过 `version` 字段提供乐观锁支持，Army 框架会在每次 UPDATE 操作时
+/// 自动递增该字段。
 ///
-/// ### Managed Fields
-/// | Field        | Type             | Behavior                              |
+/// ### 托管字段
+/// | 字段         | 类型             | 行为                                  |
 /// |--------------|------------------|---------------------------------------|
-/// | `createTime` | `LocalDateTime`  | Inherited; auto-set on INSERT         |
-/// | `updateTime` | `LocalDateTime`  | Auto-set on INSERT and every UPDATE   |
-/// | `version`    | `int`            | Auto-incremented on UPDATE            |
+/// | `createTime` | `LocalDateTime`  | 继承自父类；INSERT 时自动设置          |
+/// | `updateTime` | `LocalDateTime`  | INSERT 及每次 UPDATE 时自动设置        |
+/// | `version`    | `int`            | UPDATE 时自动递增                     |
 ///
-/// @param <T> the concrete domain type for fluent setter chaining
+/// @param <T> 具体的领域类型，用于流式 setter 的链式调用
 @MappedSuperclass
 @SuppressWarnings("unchecked")
 public abstract class BaseDomain<T extends BaseDomain<T>> extends MinBaseDomain<T> {

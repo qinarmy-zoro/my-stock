@@ -4,22 +4,22 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-/// Trading-day helpers shared by the synchronization services.
+/// 同步服务共用的交易日辅助方法。
 ///
-/// This intentionally uses only weekends, not an exchange holiday calendar.
+/// 这里刻意只按周末判断，不使用交易所节假日日历。
 public abstract class DateUtils {
 
-    /// A-share market closes at 15:00; data is complete one hour later.
+    /// A 股 15:00 收盘，数据在一小时后完整。
     private static final LocalTime CUTOFF = LocalTime.of(16, 0);
 
     private DateUtils() {
         throw new UnsupportedOperationException();
     }
 
-    /// Return the latest weekday whose daily data is complete.
+    /// 返回日线数据已完整的最新工作日。
     ///
-    /// Today is included only when it is a weekday and the current time is at or
-    /// after 16:00. Otherwise the previous weekday is returned.
+    /// 仅当今天是工作日且当前时间在 16:00 及之后时才包含今天，
+    /// 否则返回上一个工作日。
     public static LocalDate lastCompletedTradeDate() {
         final LocalDate today;
         today = LocalDate.now();

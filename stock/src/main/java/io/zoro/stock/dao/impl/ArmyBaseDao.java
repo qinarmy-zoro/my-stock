@@ -11,10 +11,10 @@ import io.zoro.stock.dao.BaseDao;
 
 import java.util.List;
 
-/// Base DAO implementation that injects the Army `SyncSessionContext`.
+/// 注入 Army `SyncSessionContext` 的 DAO 基类实现。
 ///
-/// All concrete DAOs extend this class to inherit generic CRUD helpers such as
-/// `save`, `batchSave`, `getByUnique` and `rowCount`.
+/// 所有具体 DAO 都继承本类，从而获得 `save`、`batchSave`、`getByUnique`、
+/// `rowCount` 等通用 CRUD 辅助方法。
 public class ArmyBaseDao extends ArmySyncBaseDao implements BaseDao {
 
     protected ArmyBaseDao(SyncSessionContext sessionContext) {

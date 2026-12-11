@@ -25,16 +25,16 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/// Pulls suspension/resumption records and stores them in `stock_suspension`.
+/// 拉取停牌/复牌记录并存入 `stock_suspension`。
 @Service("stockSuspensionService")
 public class StockSuspensionServiceImpl extends ArmyBaseService implements StockSuspensionService {
 
     private static final Logger LOG = LoggerFactory.getLogger(StockSuspensionServiceImpl.class);
 
-    /// Market closes at 15:00; today's data is only complete five hours later.
+    /// 市场 15:00 收盘；当日数据要到五小时后才完整。
     private static final LocalTime SYNC_CUTOFF = LocalTime.of(20, 0);
 
-    /// Earliest date used for the first full historical backfill.
+    /// 首次全量历史回补所使用的最早日期。
     private static final LocalDate INITIAL_SYNC_DATE = LocalDate.of(2010, 1, 1);
 
 

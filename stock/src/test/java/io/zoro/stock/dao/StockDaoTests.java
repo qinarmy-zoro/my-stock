@@ -14,7 +14,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Integration tests for {@link StockDao}.
+/// {@link StockDao} 集成测试。
 public class StockDaoTests extends AbstractDaoTests {
 
     @Test

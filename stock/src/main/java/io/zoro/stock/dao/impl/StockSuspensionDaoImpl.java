@@ -19,7 +19,7 @@ import java.util.List;
 
 import static io.army.criteria.impl.SQLs.AS;
 
-/// Army-backed implementation of {@link StockSuspensionDao}.
+/// 基于 Army 实现的 {@link StockSuspensionDao}。
 @Repository("stockSuspensionDao")
 public class StockSuspensionDaoImpl extends ArmyBaseDao implements StockSuspensionDao {
 

@@ -5,20 +5,19 @@ import io.zoro.stock.domain.StockSuspension;
 import java.time.LocalDate;
 import java.util.List;
 
-/// DAO for persisted suspension/resumption records.
+/// 停复牌记录持久化 DAO。
 ///
-/// The entity carries transient `code` / `exchange` fields; this DAO resolves
-/// `stock_id` with a scalar subquery while inserting, so callers do not need to
-/// query the stock table first.
+/// 实体带有瞬态的 `code` / `exchange` 字段；本 DAO 在插入时用标量子查询解析
+/// `stock_id`，因此调用方无需先查询 stock 表。
 public interface StockSuspensionDao extends BaseDao {
 
-    /// Insert suspension records, resolving `stock_id` from `(exchange, code)`
-    /// with a subquery and skipping duplicate unique keys.
+    /// 插入停牌记录，通过子查询从 `(exchange, code)` 解析 `stock_id`，
+    /// 并跳过重复的唯一键。
     ///
-    /// @param list records carrying transient `code` / `exchange`
+    /// @param list 带有瞬态 `code` / `exchange` 的记录
     void batchSaveWithStockIdSubQuery(List<StockSuspension> list);
 
-    /// Stock ids that are still suspended on `date` (no resume, or resume/end in the future).
+    /// 在 `date` 当天仍处于停牌状态的股票 id（未复牌，或复牌/结束日期在未来）。
     List<Long> queryActiveStockIds(LocalDate date);
 
 }

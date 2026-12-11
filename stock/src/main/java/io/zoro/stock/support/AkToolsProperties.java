@@ -4,9 +4,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
 
-/// Configuration properties for the **AKTools HTTP client**.
+/// **AKTools HTTP 客户端**的配置属性。
 ///
-/// ### Example
+/// ### 示例
 /// ```yaml
 /// stock:
 ///   aktools:
@@ -18,7 +18,7 @@ import java.time.Duration;
 ///     eastmoney-candle-cooldown: 15m
 /// ```
 ///
-/// ### Binding
+/// ### 绑定
 /// `@ConfigurationProperties` 依赖 JavaBean 绑定，字段本身不会创建可绑定属性，
 /// 因此这里按项目规范为 public 字段提供 getter/setter（见 code-style 第 8 节例外）。
 @ConfigurationProperties(prefix = "stock.aktools")

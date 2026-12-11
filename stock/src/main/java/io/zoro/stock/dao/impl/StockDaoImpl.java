@@ -21,7 +21,7 @@ import java.util.Map;
 
 import static io.army.criteria.impl.SQLs.*;
 
-/// Army-backed implementation of {@link StockDao}.
+/// 基于 Army 实现的 {@link StockDao}。
 @Repository("stockDao")
 public class StockDaoImpl extends ArmyBaseDao implements StockDao {
 
@@ -127,6 +127,7 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
                 .sets(us -> us.set(Stock_.status, refField(w, Stock_.STATUS)))
                 .from(w)
                 .where(Stock_.id.equal(refField(w, Stock_.ID)))
+                .and(Stock_.status.notEqual(refField(w, Stock_.STATUS)))
                 .asUpdate();
 
         return session().update(stmt);

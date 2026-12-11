@@ -14,16 +14,16 @@ import org.springframework.context.annotation.Configuration;
 import javax.sql.DataSource;
 import java.util.List;
 
-/// Spring configuration for the **Army synchronous session factory** and transaction infrastructure.
+/// **Army 同步会话工厂**与事务基础设施的 Spring 配置。
 ///
-/// Registered beans:
-/// - `FieldGeneratorFactory` — standalone Snowflake ID generator
-/// - `ArmySyncSessionFactoryBean` — scans `io.zoro.stock.domain`, schema `postgres.stock_db`
-/// - `ArmySyncLocalTransactionManager` — nested / pseudo transaction support
-/// - `SyncSessionContext` — session holder injected into DAOs
-/// - `TransactionTemplate` — programmatic transaction helper used by services
+/// 注册的 Bean：
+/// - `FieldGeneratorFactory` — 独立的 Snowflake ID 生成器
+/// - `ArmySyncSessionFactoryBean` — 扫描 `io.zoro.stock.domain`，schema 为 `postgres.stock_db`
+/// - `ArmySyncLocalTransactionManager` — 嵌套 / 伪事务支持
+/// - `SyncSessionContext` — 注入 DAO 的 session 持有者
+/// - `TransactionTemplate` — 供 Service 使用的编程式事务辅助工具
 ///
-/// ### Example: session factory
+/// ### 示例：会话工厂
 /// ```java
 /// factoryBean.setFactoryName("stock-sync")
 ///         .setDataSource(dataSource)

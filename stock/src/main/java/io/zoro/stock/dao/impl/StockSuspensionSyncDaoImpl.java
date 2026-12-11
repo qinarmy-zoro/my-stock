@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import static io.army.criteria.impl.SQLs.AS;
 
-/// Army-backed implementation of {@link StockSuspensionSyncDao}.
+/// 基于 Army 实现的 {@link StockSuspensionSyncDao}。
 @Repository("stockSuspensionSyncDao")
 public class StockSuspensionSyncDaoImpl extends ArmyBaseDao implements StockSuspensionSyncDao {
 

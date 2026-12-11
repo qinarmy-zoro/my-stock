@@ -7,21 +7,21 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
-/// Domain entity representing one **suspension/resumption record**.
+/// 表示一条 **停牌/复牌记录** 的领域实体。
 ///
-/// Maps to `stock_db.stock_suspension`, merging the Eastmoney and Baidu
-/// suspension feeds into one table.
+/// 映射到 `stock_db.stock_suspension`，将东方财富与百度的
+/// 停复牌数据源合并到一张表。
 ///
-/// ### Transient fields
-/// `code` / `name` / `exchange` are not columns. They are filled from the API row
-/// and used by the insert statement's scalar subquery to resolve `stock_id`.
+/// ### 非持久化字段
+/// `code` / `name` / `exchange` 不是数据库列。它们由 API 返回行填充，
+/// 供插入语句的标量子查询解析 `stock_id` 使用。
 ///
-/// ### Unique key
-/// `(source, stock_id, suspend_start_date)` identifies one suspension event:
-/// the same stock may suspend multiple times, but the same source cannot report
-/// two events for the same stock and start date. The unique index lets
-/// [io.zoro.stock.dao.BaseDao#batchSaveWithOnConflictDoNothing] skip duplicate
-/// re-fetches safely.
+/// ### 唯一键
+/// `(source, stock_id, suspend_start_date)` 标识一次停牌事件：
+/// 同一只股票可以多次停牌，但同一数据源不能为同一只股票和同一开始日期
+/// 上报两条事件。该唯一索引让
+/// [io.zoro.stock.dao.BaseDao#batchSaveWithOnConflictDoNothing] 可以安全地
+/// 跳过重复的重新抓取。
 ///
 /// @see SuspensionSource
 @Table(name = "stock_suspension",

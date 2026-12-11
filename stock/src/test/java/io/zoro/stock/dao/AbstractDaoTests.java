@@ -10,28 +10,28 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-/// Base class for all **DAO integration tests**.
+/// 所有 **DAO 集成测试**的基类。
 ///
-/// <p>Each test runs inside a transaction that is rolled back afterwards, so fixture rows never
-/// leak into the real database and every test class can be replayed indefinitely.</p>
+/// 每个测试都在事务中运行，结束后回滚，因此夹具数据不会
+/// 泄漏到真实数据库，每个测试类都可以无限次重复执行。
 ///
-/// ### Fixture conventions
-/// - exchange `SHSE` plus a random code keeps fixtures clear of real market data
-/// - `save` populates the Snowflake id, so fixtures can be referenced right after insertion
+/// ### 夹具约定
+/// - 交易所使用 `SHSE` 并搭配随机代码，使夹具不与真实市场数据冲突
+/// - `save` 会填充 Snowflake id，因此插入后即可直接引用夹具
 @SpringBootTest(classes = StockApp.class,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @Transactional
 @Rollback
 public abstract class AbstractDaoTests {
 
-    /// Random ticker suffix that cannot collide with real market codes.
+    /// 不会与真实市场代码冲突的随机股票代码后缀。
     protected static String uniqueCode() {
         final String code;
         code = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         return code;
     }
 
-    /// Minimal valid `stock` fixture, `issue_price` intentionally left null.
+    /// 最小的合法 `stock` 夹具，`issue_price` 有意留空。
     protected static Stock newStock(String code) {
         final Stock stock;
         stock = new Stock();

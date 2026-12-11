@@ -6,10 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
-/// Delisted stock list pulled from the Shanghai and Shenzhen exchanges.
+/// 从上海和深圳证券交易所拉取的退市股票列表。
 ///
-/// The table is keyed by `(exchange, code)` instead of `stock.id`, because a delisted
-/// company may not exist in the active `stock` table.
+/// 该表以 `(exchange, code)` 而不是 `stock.id` 作为键，因为退市公司
+/// 可能并不存在于在市 `stock` 表中。
 @Table(name = "stock_delisted",
         indexes = {
                 @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"exchange", "code"})

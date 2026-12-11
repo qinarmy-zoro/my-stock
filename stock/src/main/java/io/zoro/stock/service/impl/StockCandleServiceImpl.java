@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
-/// Pulls unadjusted daily candles from Eastmoney and persists them.
+/// 从东方财富拉取未复权日 K 线并持久化。
 @Service("stockCandleService")
 public class StockCandleServiceImpl extends ArmyBaseService implements StockCandleService {
 

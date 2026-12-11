@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
-/// Synchronizes the stock master data and the derived suspension/delisting states.
+/// 同步股票主数据以及由之派生的停牌/退市状态。
 @Service("stockSyncService")
 public class StockSyncServiceImpl extends ArmyBaseService implements StockSyncService {
 

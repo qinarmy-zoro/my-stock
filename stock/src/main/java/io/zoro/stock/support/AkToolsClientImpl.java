@@ -47,13 +47,13 @@ public class AkToolsClientImpl implements AkToolsClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(AkToolsClientImpl.class);
 
-    /// Attempts per AKTools call before the row is reported as failed.
+    /// 每次 AKTools 调用在判定失败前的尝试次数。
     private static final int MAX_ATTEMPTS = 4;
 
-    /// Base backoff for a retried AKTools call; doubles on every further attempt.
+    /// 每次重试 AKTools 调用的基础退避时间；每多试一次翻倍。
     private static final long RETRY_BASE_MILLIS = 1000L;
 
-    /// CNINFO caps one disclosure query at about 3000 rows, so a saturated window must be split.
+    /// 巨潮单次公告查询上限约 3000 行，因此饱和窗口必须拆分。
     private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
 
     private final AkToolsProperties properties;
@@ -470,13 +470,13 @@ public class AkToolsClientImpl implements AkToolsClient {
         }
     }
 
-    /// Sends one request, retrying transient upstream failures with exponential backoff.
+    /// 发送一次请求，对瞬时的上游失败按指数退避重试。
     ///
-    /// HTTP 429 is never retried: Eastmoney rate limiting needs several minutes to recover, and
-    /// repeated calls extend the block. Other 5xx responses are retried.
+    /// HTTP 429 从不重试：东方财富的限流需要数分钟才能恢复，重复调用会延长限流时间。
+    /// 其余 5xx 响应会重试。
     ///
-    /// AKTools returns `502` when CNINFO cannot be reached (empty/non-JSON upstream body), which
-    /// is usually momentary; without retries a full-market pass loses most stocks.
+    /// 巨潮不可达（上游响应体为空或非 JSON）时 AKTools 返回 `502`，这通常是瞬时问题；
+    /// 若不重试，一次全市场同步会丢失大部分股票。
     ///
     /// @see AkToolsClientImpl#getArray
     private List<Map<String, Object>> fetchArray(String apiName, String url, HttpRequest request) {
@@ -501,7 +501,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         return rows;
     }
 
-    /// Send one request; retryable failures are returned, fatal failures are thrown.
+    /// 发送一次请求；可重试的失败以返回值形式带回，致命失败直接抛出。
     ///
     /// @see AkToolsClientImpl#fetchArray
     private FetchAttempt fetchOnce(String apiName, String url, HttpRequest request, int attempt) {
@@ -545,7 +545,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         return result;
     }
 
-    /// Parses one response body into flat rows.
+    /// 把一次响应体解析为扁平行列表。
     ///
     /// @see AkToolsClientImpl#fetchOnce
     private List<Map<String, Object>> parseArray(String apiName, String body) {
@@ -639,7 +639,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         return url.toString();
     }
 
-    /// Sleeps before the next attempt; the last attempt returns immediately.
+    /// 在下次尝试前休眠；最后一次尝试直接返回。
     ///
     /// @see AkToolsClientImpl#fetchOnce
     private static void backoff(int attempt, String reason) {
@@ -764,7 +764,7 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
 
-    /// Outcome of one transport attempt; `error` is null on success.
+    /// 一次传输尝试的结果；成功时 `error` 为 `null`。
     ///
     /// @see AkToolsClientImpl#fetchOnce
     private record FetchAttempt(List<Map<String, Object>> rows, String error) {

@@ -3,10 +3,10 @@ package io.zoro.stock.dao;
 import io.zoro.stock.domain.StockSuspensionSync;
 import org.jspecify.annotations.Nullable;
 
-/// DAO for the suspension/resumption sync-date table.
+/// 停复牌同步日期表的 DAO。
 public interface StockSuspensionSyncDao extends BaseDao {
 
-    /// Latest successfully synchronized date, or `null` when no date has completed.
+    /// 最近一次成功同步的日期；尚无任何日期完成时返回 `null`。
     @Nullable StockSuspensionSync findLatest();
 
 }

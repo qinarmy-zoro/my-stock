@@ -8,28 +8,27 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 
-/// Persistence operations on the `stock` table.
+/// `stock` 表的持久化操作。
 public interface StockDao extends BaseDao {
 
     @Nullable Stock findStock(Exchange exchange, String code);
 
-    /// All stocks keyed by {@link io.zoro.stock.support.StockKeys#stockKey}.
+    /// 所有股票，以 {@link io.zoro.stock.support.StockKeys#stockKey} 作为键。
     Map<String, Stock> queryStockMap();
 
-    /// Apply delisting status and delisting date from the synchronized
-    /// `stock_delisted` snapshot.
+    /// 按已同步的 `stock_delisted` 快照应用退市状态和退市日期。
     long updateDelistedStatus();
 
-    /// Apply suspension state transitions directly from `stock_suspension`:
-    /// `NORMAL` + currently suspended -> `STOPT`;
-    /// `STOPT` + already resumed -> `NORMAL`.
+    /// 直接从 `stock_suspension` 应用停牌状态迁移：
+    /// `NORMAL` + 当前停牌 -> `STOPT`；
+    /// `STOPT` + 已复牌 -> `NORMAL`。
     long updateSuspensionStatus();
 
     /// 查询当前仍需要同步日线的股票：状态正常、已上市、当前未停牌，
     /// 且没有最新完整交易日的 K 线。
     List<Stock> queryStocksForCandleSync();
 
-    /// Stocks whose `issue_price` has not been backfilled yet.
+    /// `issue_price` 尚未回填的股票。
     ///
     List<Stock> queryStocksMissingIssuePrice();
 
