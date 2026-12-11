@@ -59,7 +59,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         final LocalDateTime now = LocalDateTime.now();
         final LocalDate today = now.toLocalDate();
 
-        if (this.dataPullLogService.existsPullLog(today, PullType.CANDLE)) {
+        if (this.dataPullLogService.notNeedPull(today, PullType.CANDLE)) {
             return;
         }
 

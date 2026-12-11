@@ -8,6 +8,8 @@ public interface DataPullLogService extends BaseService {
 
     boolean existsPullLog(LocalDate date, PullType pullType);
 
+    boolean notNeedPull(LocalDate date, PullType pullType);
+
     void savePullLog(LocalDate date, PullType pullType);
 
 }

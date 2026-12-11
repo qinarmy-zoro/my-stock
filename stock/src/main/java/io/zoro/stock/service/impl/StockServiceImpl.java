@@ -61,7 +61,7 @@ public class StockServiceImpl extends ArmyBaseService implements StockService {
         final LocalDateTime now = LocalDateTime.now();
         final LocalDate today = now.toLocalDate();
 
-        if (this.dataPullLogService.existsPullLog(today, PullType.STOCK)) {
+        if (this.dataPullLogService.notNeedPull(today, PullType.STOCK)) {
             return;
         }
 

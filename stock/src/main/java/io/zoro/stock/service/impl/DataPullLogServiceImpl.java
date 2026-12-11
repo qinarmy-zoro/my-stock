@@ -27,8 +27,14 @@ public class DataPullLogServiceImpl extends ArmyBaseService implements DataPullL
 
     @Override
     public boolean existsPullLog(LocalDate date, PullType pullType) {
-        return this.transactionTemplate.executeSingle(true,
+        return this.transactionTemplate.executeSingleNonNull(true,
                 _ -> this.dataPullLogDao.existsPullLog(date, pullType));
+    }
+
+    @Override
+    public boolean notNeedPull(LocalDate date, PullType pullType) {
+        return this.transactionTemplate.executeSingleNonNull(true,
+                _ -> this.dataPullLogDao.notNeedPull(date, pullType));
     }
 
     @Override
