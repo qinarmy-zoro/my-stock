@@ -161,6 +161,13 @@ public class StockDaoTests extends DaoTestSupport {
                 "a stock not listed yet must not be selected");
     }
 
+    //@Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Test
+    //@Commit
+    public void updateSuspensionStatus(@Autowired StockDao dao) {
+        dao.updateSuspensionStatus();
+    }
+
     private static StockDelisted newDelisted(Stock stock, LocalDate delistingDate) {
         final StockDelisted delisted;
         delisted = new StockDelisted();
