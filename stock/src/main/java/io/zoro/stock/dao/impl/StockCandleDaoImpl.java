@@ -93,6 +93,7 @@ public class StockCandleDaoImpl extends ArmyBaseDao implements StockCandleDao {
                                                 .then(SQLs.NULL)
 
                                                 .elseValue(refField(nextDate, StockCandle_.DATE))
+
                                                 .end(StockCandle_.date.mappingType())
                                                 .as(startDate)
                                         ).comma(refField(maxDate, StockCandle_.STOCK_ID))

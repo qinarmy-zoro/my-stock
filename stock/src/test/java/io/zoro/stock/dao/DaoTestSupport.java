@@ -1,5 +1,7 @@
 package io.zoro.stock.dao;
 
+import io.zoro.stock.SpringTestSupport;
+
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockStatus;
@@ -9,7 +11,7 @@ import java.util.UUID;
 /// DAO 集成测试的共享夹具。
 ///
 /// DAO 测试类继承本类以获得夹具方法；本类不参与 Spring 上下文，也不绑定事务。
-abstract class DaoTestSupport {
+abstract class DaoTestSupport extends SpringTestSupport {
 
 
     DaoTestSupport() {

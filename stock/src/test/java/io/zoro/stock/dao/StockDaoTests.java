@@ -1,6 +1,5 @@
 package io.zoro.stock.dao;
 
-import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockDelisted;
 import io.zoro.stock.domain.StockStatus;
@@ -17,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.boot.test.context.SpringBootTest.UseMainMethod.ALWAYS;
 
 /// {@link StockDao} 集成测试。
-@SpringBootTest(classes = StockApp.class,
-        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@SpringBootTest(useMainMethod = ALWAYS)
 @Transactional
 @Rollback
 public class StockDaoTests extends DaoTestSupport {

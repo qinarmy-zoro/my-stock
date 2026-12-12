@@ -109,6 +109,7 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
                                                 .then(literal(Stock_.status.mappingType(), StockStatus.STOPT))
 
                                                 .elseValue(literal(Stock_.status.mappingType(), StockStatus.NORMAL))
+
                                                 .end(Stock_.status.mappingType())
                                                 .as(Stock_.STATUS)
                                         )

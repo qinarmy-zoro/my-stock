@@ -66,7 +66,7 @@ public class DataPullLogServiceImpl extends ArmyBaseService implements DataPullL
         this.transactionTemplate.executeWithoutResult(definition,
                 _ -> this.dataPullLogDao.batchSaveWithOnConflictDoNothing(List.of(dataPullLog)));
 
-        LOG.info("{} {} 同步完成,已插入数据拉取日志,避免重复同步造成上游API调用频率限制.", pullType.display, date);
+        LOG.info("{} {} 同步完成,已插入数据拉取日志,应该避免重复同步造成上游API调用频率限制.", pullType.display, date);
     }
 
 

@@ -1,6 +1,5 @@
 package io.zoro.stock.dao;
 
-import io.zoro.stock.StockApp;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCandle;
 import io.zoro.stock.domain.StockSuspension;
@@ -16,10 +15,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.boot.test.context.SpringBootTest.UseMainMethod.ALWAYS;
 
 /// {@link StockCandleDao} 集成测试。
-@SpringBootTest(classes = StockApp.class,
-        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@SpringBootTest(useMainMethod = ALWAYS)
 @Transactional
 @Rollback
 public class StockCandleDaoTests extends DaoTestSupport {
