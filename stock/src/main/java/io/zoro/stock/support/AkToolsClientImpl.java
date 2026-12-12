@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.zoro.stock.domain.Exchange;
+import io.zoro.stock.domain.Source;
 import io.zoro.stock.domain.SuspensionSource;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -22,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
@@ -52,8 +52,6 @@ public class AkToolsClientImpl implements AkToolsClient {
     private static final long RETRY_BASE_MILLIS = 1000L;
 
     /// 巨潮单次公告查询上限约 3000 行，因此饱和窗口必须拆分。
-    private static final int ANNOUNCEMENT_WINDOW_LIMIT = 2500;
-
     private final AkToolsProperties properties;
 
     private final ObjectMapper objectMapper;
@@ -120,6 +118,25 @@ public class AkToolsClientImpl implements AkToolsClient {
     }
 
     @Override
+    public List<AkDisclosureReportInfo> disclosureReports(Exchange exchange, String code,
+                                                          String market, String keyword, String category,
+                                                          LocalDate startDate, LocalDate endDate) {
+        final Map<String, Object> query;
+        query = Map.of(
+                "symbol", code,
+                "market", market,
+                "keyword", keyword,
+                "category", category,
+                "start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE),
+                "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
+
+        return getArray("stock_zh_a_disclosure_report_cninfo", query).stream()
+                .map(row -> toDisclosureReportInfo(row, exchange, code))
+                .sorted(Comparator.comparing(AkDisclosureReportInfo::getAnnouncementDate))
+                .toList();
+    }
+
+    @Override
     public List<AkDailyCandleInfo> dailyCandles(Exchange exchange, String code,
                                                 LocalDate startDate, LocalDate endDate) {
         final Instant blockedUntil;
@@ -132,6 +149,7 @@ public class AkToolsClientImpl implements AkToolsClient {
             rows = emOrTxDailyCandles(exchange, code, startDate, endDate);
         }
 
+        rows.sort(Comparator.comparing(AkDailyCandleInfo::getDate));
         return rows;
     }
 
@@ -152,7 +170,6 @@ public class AkToolsClientImpl implements AkToolsClient {
                     until, e.getMessage());
             rows = txDailyCandles(exchange, code, startDate, endDate);
         }
-
         return rows;
     }
 
@@ -237,45 +254,6 @@ public class AkToolsClientImpl implements AkToolsClient {
         return result;
     }
 
-    @Override
-    public List<Map<String, Object>> companyProfile(String code) {
-        return getArray("stock_profile_cninfo", Map.of("symbol", code));
-    }
-
-    @Override
-    public List<Map<String, Object>> stockIpoInfo(String code) {
-        return getArray("stock_ipo_info", Map.of("symbol", code));
-    }
-
-    @Override
-    public List<Map<String, Object>> mainBusiness(String code) {
-        return getArray("stock_zyjs_ths", Map.of("symbol", code));
-    }
-
-    @Override
-    public List<Map<String, Object>> businessSegment(String code) {
-        return getArray("stock_zygc_em", Map.of("symbol", SyncConstants.marketPrefix(code) + code));
-    }
-
-    @Override
-    public List<Map<String, Object>> mainHolders(String code) {
-        return getArray("stock_main_stock_holder", Map.of("symbol", code));
-    }
-
-    @Override
-    public List<Map<String, Object>> controlHolders(String category) {
-        return getArray("stock_hold_control_cninfo", Map.of("symbol", category));
-    }
-
-    @Override
-    public List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate) {
-        final List<Map<String, Object>> rows;
-        rows = new ArrayList<>();
-
-        collectAnnouncements(code, startDate, endDate, rows);
-        return rows;
-    }
-
     /// @see AkToolsClientImpl#stockList
     private List<AkStockInfo> fetchStockList(String apiName, Map<String, Object> query, Exchange exchange) {
         return getArray(apiName, query).stream()
@@ -341,67 +319,6 @@ public class AkToolsClientImpl implements AkToolsClient {
         return info;
     }
 
-    /// 上游可能返回重复的 `(exchange, code)`，在客户端边界按业务键去重。
-    ///
-    /// @see AkToolsClientImpl#delistedStocks
-    private static List<AkDelistedStockInfo> deduplicateDelisted(List<AkDelistedStockInfo> rows) {
-        final Map<AkDelistedStockInfo, AkDelistedStockInfo> unique;
-        unique = new LinkedHashMap<>(rows.size());
-
-        for (AkDelistedStockInfo info : rows) {
-            final AkDelistedStockInfo existing;
-            existing = unique.putIfAbsent(info, info);
-            if (existing != null) {
-                if (existing.name == null) {
-                    existing.name = info.name;
-                }
-                if (existing.listingDate == null) {
-                    existing.listingDate = info.listingDate;
-                }
-                if (existing.delistingDate == null) {
-                    existing.delistingDate = info.delistingDate;
-                }
-            }
-        } // loop
-
-        return new ArrayList<>(unique.values());
-    }
-
-    /// 上游可能返回重复的 `(exchange, code, suspendStartDate)`，在客户端边界去重。
-    ///
-    /// @see AkToolsClientImpl#suspendedStocks
-    private static List<AkSuspensionInfo> deduplicateSuspensions(List<AkSuspensionInfo> rows) {
-        final Map<AkSuspensionInfo, AkSuspensionInfo> unique;
-        unique = new LinkedHashMap<>(rows.size());
-
-        for (AkSuspensionInfo info : rows) {
-            final AkSuspensionInfo existing;
-            existing = unique.putIfAbsent(info, info);
-            if (existing != null) {
-                if (existing.name == null) {
-                    existing.name = info.name;
-                }
-                if (existing.suspendEndDate == null) {
-                    existing.suspendEndDate = info.suspendEndDate;
-                }
-                if (existing.expectedResumeDate == null) {
-                    existing.expectedResumeDate = info.expectedResumeDate;
-                }
-                if (existing.suspendPeriod == null) {
-                    existing.suspendPeriod = info.suspendPeriod;
-                }
-                if (existing.suspendReason == null) {
-                    existing.suspendReason = info.suspendReason;
-                }
-                if (existing.market == null) {
-                    existing.market = info.market;
-                }
-            }
-        } // loop
-
-        return new ArrayList<>(unique.values());
-    }
-
     /// @see AkToolsClientImpl#suspendedStocks
     private Set<AkSuspensionInfo> fetchEastmoneySuspensions(String dateText) {
         return getArray("stock_tfp_em", Map.of("date", dateText)).stream()
@@ -437,36 +354,6 @@ public class AkToolsClientImpl implements AkToolsClient {
         return info;
     }
 
-    /// @see AkToolsClientImpl#announcements
-    /// @see AkToolsClientImpl#collectAnnouncements
-    private void collectAnnouncements(String code, LocalDate startDate, LocalDate endDate,
-                                      List<Map<String, Object>> rows) {
-        final Map<String, Object> query;
-        query = Map.of(
-                "symbol", code,
-                "market", "沪深京",
-                "start_date", startDate.format(DateTimeFormatter.BASIC_ISO_DATE),
-                "end_date", endDate.format(DateTimeFormatter.BASIC_ISO_DATE));
-
-        final List<Map<String, Object>> window;
-        window = getArray("stock_zh_a_disclosure_report_cninfo", query);
-
-        final long days;
-        days = ChronoUnit.DAYS.between(startDate, endDate);
-
-        if (window.size() < ANNOUNCEMENT_WINDOW_LIMIT || days <= 0L) {
-            rows.addAll(window);
-
-            return;
-        }
-
-        final LocalDate middle;
-        middle = startDate.plusDays(days / 2);
-
-        collectAnnouncements(code, startDate, middle, rows);
-        collectAnnouncements(code, middle.plusDays(1), endDate, rows);
-    }
-
     /*################################## transport ##################################*/
 
     /// 执行一次原始 GET 请求，把响应解析为扁平对象数组。
@@ -477,11 +364,11 @@ public class AkToolsClientImpl implements AkToolsClient {
     /// @param apiName akshare 接口名（相对路径）
     /// @param query   查询参数，可为 `null`
     /// @return 解析后的行列表，永不为 `null`
-    /// @see AkToolsClientImpl#dailyCandle
-    /// @see AkToolsClientImpl#companyProfile
-    /// @see AkToolsClientImpl#stockIpoInfo
-    /// @see AkToolsClientImpl#mainBusiness
-    /// @see AkToolsClientImpl#businessSegment
+    /// @see AkToolsClientImpl#stockList
+    /// @see AkToolsClientImpl#delistedStocks
+    /// @see AkToolsClientImpl#suspendedStocks
+    /// @see AkToolsClientImpl#disclosureReports
+    /// @see AkToolsClientImpl#dailyCandles
     private List<Map<String, Object>> getArray(String apiName, Map<String, Object> query) {
         semaphore.acquireUninterruptibly();
 
@@ -570,7 +457,7 @@ public class AkToolsClientImpl implements AkToolsClient {
             result = new FetchAttempt(null, error);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new AkToolsException("AKTools request interrupted: " + url, e);
+            throw new AkToolsException(String.format("AKTools request interrupted: %s", url), e);
         }
 
         return result;
@@ -588,7 +475,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         try {
             node = objectMapper.readTree(body);
         } catch (IOException e) {
-            throw new AkToolsException("AKTools returned non-JSON payload for " + apiName, e);
+            throw new AkToolsException(String.format("AKTools returned non-JSON payload for %s", apiName), e);
         }
 
         if (!node.isArray()) {
@@ -668,6 +555,89 @@ public class AkToolsClientImpl implements AkToolsClient {
         }
 
         return url.toString();
+    }
+
+    /// @see AkToolsClientImpl#disclosureReports
+    private static AkDisclosureReportInfo toDisclosureReportInfo(Map<String, Object> row,
+                                                                 Exchange exchange, String code) {
+        final AkDisclosureReportInfo info;
+        info = new AkDisclosureReportInfo();
+
+        info.source = Source.CNINFO;
+        info.exchange = exchange;
+        info.code = AkToolsRowReader.str(row, "代码");
+        if (info.code == null) {
+            info.code = code;
+        }
+
+        info.name = AkToolsRowReader.str(row, "简称");
+        info.title = AkToolsRowReader.str(row, "公告标题");
+        info.announcementDate = AkToolsRowReader.date(row, "公告时间");
+        info.url = AkToolsRowReader.str(row, "公告链接");
+
+        return info;
+    }
+
+
+    /// 上游可能返回重复的 `(exchange, code)`，在客户端边界按业务键去重。
+    ///
+    /// @see AkToolsClientImpl#delistedStocks
+    private static List<AkDelistedStockInfo> deduplicateDelisted(List<AkDelistedStockInfo> rows) {
+        final Map<AkDelistedStockInfo, AkDelistedStockInfo> unique;
+        unique = new LinkedHashMap<>(rows.size());
+
+        for (AkDelistedStockInfo info : rows) {
+            final AkDelistedStockInfo existing;
+            existing = unique.putIfAbsent(info, info);
+            if (existing != null) {
+                if (existing.name == null) {
+                    existing.name = info.name;
+                }
+                if (existing.listingDate == null) {
+                    existing.listingDate = info.listingDate;
+                }
+                if (existing.delistingDate == null) {
+                    existing.delistingDate = info.delistingDate;
+                }
+            }
+        } // loop
+
+        return new ArrayList<>(unique.values());
+    }
+
+    /// 上游可能返回重复的 `(exchange, code, suspendStartDate)`，在客户端边界去重。
+    ///
+    /// @see AkToolsClientImpl#suspendedStocks
+    private static List<AkSuspensionInfo> deduplicateSuspensions(List<AkSuspensionInfo> rows) {
+        final Map<AkSuspensionInfo, AkSuspensionInfo> unique;
+        unique = new LinkedHashMap<>(rows.size());
+
+        for (AkSuspensionInfo info : rows) {
+            final AkSuspensionInfo existing;
+            existing = unique.putIfAbsent(info, info);
+            if (existing != null) {
+                if (existing.name == null) {
+                    existing.name = info.name;
+                }
+                if (existing.suspendEndDate == null) {
+                    existing.suspendEndDate = info.suspendEndDate;
+                }
+                if (existing.expectedResumeDate == null) {
+                    existing.expectedResumeDate = info.expectedResumeDate;
+                }
+                if (existing.suspendPeriod == null) {
+                    existing.suspendPeriod = info.suspendPeriod;
+                }
+                if (existing.suspendReason == null) {
+                    existing.suspendReason = info.suspendReason;
+                }
+                if (existing.market == null) {
+                    existing.market = info.market;
+                }
+            }
+        } // loop
+
+        return new ArrayList<>(unique.values());
     }
 
     /// 在下次尝试前休眠；最后一次尝试直接返回。

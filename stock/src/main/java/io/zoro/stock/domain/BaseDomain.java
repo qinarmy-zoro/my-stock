@@ -25,7 +25,7 @@ public abstract class BaseDomain<T extends BaseDomain<T>> extends MinBaseDomain<
     @Column(comment = "更新时间")
     public LocalDateTime updateTime;
 
-    @Column(comment = "乐观锁版本")
+    @Column(defaultValue = "0", comment = "乐观锁版本")
     public int version;
 
     public LocalDateTime getUpdateTime() {

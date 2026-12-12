@@ -72,11 +72,6 @@ public class AkSuspensionInfo {
     public @Nullable String market;
 
 
-    long getSequenceForSort() {
-        Long value = this.sequence;
-        return value == null ? 0L : value;
-    }
-
     /// 同一来源、交易所、代码和停牌开始日期视为同一条记录。
     @Override
     public boolean equals(Object obj) {
@@ -99,6 +94,11 @@ public class AkSuspensionInfo {
     @Override
     public int hashCode() {
         return Objects.hash(this.source, this.exchange, this.code, this.suspendStartDate);
+    }
+
+    long getSequenceForSort() {
+        Long value = this.sequence;
+        return value == null ? 0L : value;
     }
 
 }

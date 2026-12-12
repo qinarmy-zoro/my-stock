@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /// 同步股票主数据以及由之派生的停牌/退市状态。
 @Service("stockSyncService")
@@ -80,6 +81,18 @@ public class StockServiceImpl extends ArmyBaseService implements StockService {
 
         this.dataPullLogService.savePullLogIfNeed(today, PullType.STOCK);
 
+    }
+
+    @Override
+    public List<Stock> queryStockForSyncData() {
+        return this.transactionTemplate.executeSingleNonNull(true,
+                _ -> this.stockDao.queryStockForSyncData());
+    }
+
+    @Override
+    public Map<String, Stock> queryStockMap() {
+        return this.transactionTemplate.executeSingleNonNull(true,
+                _ -> this.stockDao.queryStockMap());
     }
 
     /// @see StockServiceImpl#syncAllStocks

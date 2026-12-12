@@ -45,7 +45,7 @@ public abstract class SyncConstants {
     /// 根据 6 位 A 股代码解析交易所。
     public static Exchange exchangeOf(final String code) {
         if (code == null || code.length() < 2) {
-            throw new IllegalArgumentException("stock code is invalid: " + code);
+            throw new IllegalArgumentException(String.format("stock code is invalid: %s", code));
         }
 
         final String prefix;
@@ -57,7 +57,7 @@ public abstract class SyncConstants {
 
             case "00", "30", "20" -> Exchange.SZ;
             case "43", "83", "87", "88", "92" -> Exchange.BJ;
-            default -> throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
+            default -> throw new IllegalArgumentException(String.format("unknown stock code prefix: %s", prefix));
         }; // switch
 
         return exchange;
@@ -103,7 +103,7 @@ public abstract class SyncConstants {
                 boardCode = BOARD_CYB;
                 break;
             default:
-                throw new IllegalArgumentException("unknown stock code prefix: " + prefix);
+                throw new IllegalArgumentException(String.format("unknown stock code prefix: %s", prefix));
         } // switch
 
         return boardCode;
@@ -127,7 +127,7 @@ public abstract class SyncConstants {
                 boardName = BOARD_NAME_BJ;
                 break;
             default:
-                throw new IllegalArgumentException("unknown board code: " + boardCode);
+                throw new IllegalArgumentException(String.format("unknown board code: %s", boardCode));
         } // switch
 
         return boardName;

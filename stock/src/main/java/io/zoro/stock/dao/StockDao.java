@@ -23,9 +23,14 @@ public interface StockDao extends BaseDao {
     /// `STOPT` + 已复牌 -> `NORMAL`。
     long updateSuspensionStatus();
 
-    /// 查询当前仍需要同步日线的股票：状态正常、已上市、当前未停牌，
-    /// 且没有最新完整交易日的 K 线。
-    List<Stock> queryStocksForCandleSync();
+    /// 查询需要同步数据的股票。
+    ///
+    /// 只填充以下字段：
+    /// - `id`
+    /// - `exchange`
+    /// - `code`
+    /// - `listingDate`
+    List<Stock> queryStockForSyncData();
 
     /// `issue_price` 尚未回填的股票。
     ///

@@ -32,3 +32,8 @@ stock:
     concurrency: 4
     request-interval-ms: 1000
 
+  minio:
+    endpoint: http://127.0.0.1:9000
+    access-key: minioadmin
+    secret-key: minioadmin123
+    bucket: stock

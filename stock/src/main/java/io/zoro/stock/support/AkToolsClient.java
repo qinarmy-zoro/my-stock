@@ -4,14 +4,12 @@ import io.zoro.stock.domain.Exchange;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 /// AKTools 公共 API 的 HTTP 客户端契约。
 ///
 /// AKTools 把 akshare 函数暴露为 `GET /api/public/{function}`，响应是一个由扁平对象组成的
-/// JSON 数组，对象的键是 akshare 原始中文列名。多数接口以 `List<Map<String, Object>>`
-/// 原样承载这些行，不绑定具体实体：上游列名在 akshare 版本之间会变化，因此写入数据库前应使用
-/// `AkToolsRowReader` 的容错读取方法；`stockList` 字段固定，单独返回强类型 `AkStockInfo`。
+/// JSON 数组，对象的键是 akshare 原始中文列名。客户端在内部用 `AkToolsRowReader` 做容错读取，
+/// 对外返回强类型 POJO，调用方不直接接触上游中文列名。
 ///
 /// ## 新增接口前必须核对
 ///
@@ -122,117 +120,34 @@ public interface AkToolsClient {
     List<AkDailyCandleInfo> dailyCandles(Exchange exchange, String code,
                                          LocalDate startDate, LocalDate endDate);
 
-    /// 拉取单只股票的公司概况（akshare `stock_profile_cninfo`）。
+    /// 拉取单只股票的信息披露公告（akshare `stock_zh_a_disclosure_report_cninfo`，巨潮源）。
     ///
-    /// **功能**：返回公司名称、英文名称、曾用名、法人代表、注册资本、成立日期、上市日期、
-    /// 官网、邮箱、电话、注册地址、办公地址、主营业务、经营范围等字段。
+    /// **功能**：按日期区间返回公告标题、公告日期、公告链接，并映射为
+    /// {@link AkDisclosureReportInfo}；数据来源固定为 `CNINFO`，交易所由代码推断。
     ///
-    /// **注意事项**：
-    /// - 上游通常只返回一行；无数据时返回空列表，而不是抛异常；
-    /// - 日期字段是字符串，需要转换时用 `AkToolsRowReader.date(row, "成立日期")`；
-    /// - 列名与 akshare 版本相关，取值时请给出多个候选列名。
-    ///
-    /// @param code 6 位 A 股代码，不含市场前缀（该接口直接使用原始代码）
-    /// @return 公司概况行，通常为 0 或 1 行，永不为 `null`
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> companyProfile(String code);
-
-    /// 拉取单只股票的 IPO 发行信息（akshare `stock_ipo_info`，新浪源）。
-    ///
-    /// **功能**：返回 `item` / `value` 两列的键值行，例如发行价、发行日期、发行数量等。
+    /// **参数说明**：
+    /// - `code`：6 位 A 股代码，不加市场前缀；
+    /// - `market`：`沪深京` / `港股` / `三板` / `基金` / `债券` / `监管` / `预披露`；
+    /// - `keyword`：公告标题关键词，可为空字符串；
+    /// - `category`：公告类型，可为空字符串，表示全部类型；
+    /// - `startDate` / `endDate`：公告日期闭区间。
     ///
     /// **注意事项**：
-    /// - 该接口返回的是键值对而非固定列，调用方需按 `item` 名称筛选后再读取 `value`；
-    /// - `value` 是字符串，数值转换请使用 `AkToolsRowReader.decimal`；
-    /// - 未上市或数据缺失的股票返回空，不会抛异常。
+    /// - 上游单次查询有行数上限，日期区间过大会被静默截断；
+    /// - 返回行可能重复，落库前应按业务唯一键去重；
+    /// - 公告链接通常指向巨潮详情页或 PDF，需要调用方另行下载。
     ///
+    /// @param exchange 交易所，用于映射结果
     /// @param code 6 位 A 股代码
-    /// @return `item` / `value` 行列表，永不为 `null`
+    /// @param market 市场类型
+    /// @param keyword 标题关键词，可为空字符串
+    /// @param category 公告类型，可为空字符串
+    /// @param startDate 公告日期起始日（含）
+    /// @param endDate 公告日期结束日（含）
+    /// @return 公告行列表，永不为 `null`；上游无记录时为空列表
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> stockIpoInfo(String code);
-
-    /// 拉取单只股票的主营业务介绍（akshare `stock_zyjs_ths`）。
-    ///
-    /// **功能**：返回主营业务、产品类型、产品名称、经营范围等文本字段，供
-    /// `stock_business` 落库。
-    ///
-    /// **注意事项**：
-    /// - 同花顺源对部分股票没有数据，此时返回空列表；
-    /// - 返回的是介绍文本，不包含按报告期拆分的收入构成（那属于 `businessSegment`）。
-    ///
-    /// @param code 6 位 A 股代码
-    /// @return 主营业务行列表，永不为 `null`
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> mainBusiness(String code);
-
-    /// 拉取单只股票的主营业务构成（akshare `stock_zygc_em`）。
-    ///
-    /// **功能**：按报告期返回主营构成明细，包含分类类型、主营收入、收入比例、主营成本、
-    /// 成本比例、主营利润、利润比例、毛利率等字段，供 `stock_business_segment` 落库。
-    ///
-    /// **注意事项**：
-    /// - `code` 传 6 位纯数字代码，市场前缀由 `SyncConstants.marketPrefix` 自动补齐，
-    ///   无法识别的代码在请求前抛 `IllegalArgumentException`；
-    /// - 同一报告期会返回多行（按产品 / 地区 / 行业分类），落库前需按业务主键去重；
-    /// - 比例字段是百分数文本，`AkToolsRowReader.decimal` 会去掉 `%` 后按原值返回，不会除以 100。
-    ///
-    /// @param code 6 位 A 股代码，不含市场前缀
-    /// @return 主营构成行列表，永不为 `null`
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> businessSegment(String code);
-
-    /// 拉取单只股票的主要股东（akshare `stock_main_stock_holder`）。
-    ///
-    /// **功能**：按报告期返回股东名称、持股数量、持股比例、股本性质等字段。
-    ///
-    /// **注意事项**：
-    /// - 股东名称为空或为占位符的行应在落库前跳过，`AkToolsRowReader.str` 对占位值返回 `null`；
-    /// - 持股数量单位随上游而定，落库前需按业务约定统一（例如转换为万股）。
-    ///
-    /// @param code 6 位 A 股代码
-    /// @return 主要股东行列表，永不为 `null`
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> mainHolders(String code);
-
-    /// 拉取全市场控股股东统计（akshare `stock_hold_control_cninfo`）。
-    ///
-    /// **功能**：按控制类型一次性返回全市场数据，每行自带证券代码，供按代码分组后落库。
-    ///
-    /// **注意事项**：
-    /// - 该接口是**全市场**接口，不是按股票查询：每轮同步只应调用一次，再按 `证券代码`
-    ///   分组，不要放进按股票循环；
-    /// - `category` 只接受 `单独控制` / `实际控制人` / `一致行动人` / `家族控制` / `全部`；
-    /// - `category` 不能为 `null`（内部用 `Map.of` 构造参数，`null` 会抛
-    ///   `NullPointerException`）。
-    ///
-    /// @param category 控制类型，必须是上游支持的固定取值
-    /// @return 全市场控股股东行，行内 `证券代码` 标识所属股票
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> controlHolders(String category);
-
-    /// 拉取单只股票的公告元数据（akshare `stock_zh_a_disclosure_report_cninfo`，巨潮源）。
-    ///
-    /// **功能**：按闭区间 `[startDate, endDate]` 返回公告标题、公告时间、公告链接、公告类型
-    /// 等字段；当窗口结果达到 2500 行时判定为饱和，自动把窗口二分后递归查询，最后合并返回。
-    ///
-    /// **注意事项**：
-    /// - 巨潮单次查询上限约 3000 行并会静默丢弃更早的记录，所以必须拆分窗口，否则会漏数据；
-    /// - 二分到单日仍然饱和时无法继续拆分，该日数据可能被截断；
-    /// - 递归只按日期拆分，不对结果去重或排序；
-    /// - `code` 传 6 位纯数字代码，使用原始代码，不加市场前缀。
-    ///
-    /// @param code      6 位 A 股代码
-    /// @param startDate 区间起始日（含）
-    /// @param endDate   区间结束日（含）
-    /// @return 合并后的公告行，永不为 `null`
-    /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
-    ///
-    List<Map<String, Object>> announcements(String code, LocalDate startDate, LocalDate endDate);
+    List<AkDisclosureReportInfo> disclosureReports(Exchange exchange, String code,
+                                                   String market, String keyword, String category,
+                                                   LocalDate startDate, LocalDate endDate);
 
 }

@@ -77,7 +77,7 @@ public class StockCandleDaoTests extends DaoTestSupport {
         assertNull(suspendedRange, "the next market date is inside the suspension");
 
         final List<Stock> syncStocks;
-        syncStocks = stockDao.queryStocksForCandleSync();
+        syncStocks = stockDao.queryStockForSyncData();
         assertTrue(syncStocks.stream().anyMatch(item -> item.id == stock.id),
                 "a normal stock without a completed candle must be selected");
     }

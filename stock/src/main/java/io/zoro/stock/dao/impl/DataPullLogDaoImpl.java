@@ -6,10 +6,9 @@ import io.army.session.SyncSessionContext;
 import io.zoro.stock.dao.DataPullLogDao;
 import io.zoro.stock.domain.DataPullLog_;
 import io.zoro.stock.domain.PullType;
-import io.zoro.stock.support.DateUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 import static io.army.criteria.impl.SQLs.AS;
@@ -23,20 +22,20 @@ public class DataPullLogDaoImpl extends ArmyBaseDao implements DataPullLogDao {
     }
 
     @Override
-    public boolean existsPullLog(LocalDate date, PullType pullType) {
+    public boolean existsPullLog(PullType pullType) {
         final Select stmt;
         stmt = SQLs.query()
                 .select(DataPullLog_.id)
                 .from(DataPullLog_.T, AS, "t")
-                .where(DataPullLog_.date.equal(SQLs::literal, date))
-                .and(DataPullLog_.pullType.equal(SQLs::literal, pullType))
+                .where(DataPullLog_.pullType.equal(SQLs::literal, pullType))
                 .limit(CONST_1)
                 .asQuery();
         return session().queryOne(stmt, Object.class) != null;
     }
 
+    @Nullable
     @Override
-    public boolean notNeedPull(final LocalDate date, PullType pullType) {
+    public LocalDate lastDateOfDate(final LocalDate date, PullType pullType) {
         final Select stmt;
         stmt = SQLs.query()
                 .select(DataPullLog_.date)
@@ -46,24 +45,7 @@ public class DataPullLogDaoImpl extends ArmyBaseDao implements DataPullLogDao {
                 .orderBy(DataPullLog_.date.desc())
                 .limit(CONST_1)
                 .asQuery();
-
-        final LocalDate lastPullDate;
-        lastPullDate = session().queryOne(stmt, LocalDate.class);
-
-        final boolean notNeed;
-
-        if (lastPullDate == null) {
-            notNeed = false;
-        } else if (lastPullDate.equals(date)) {
-            notNeed = true;
-        } else if (!DateUtils.isWeekend(date)) {
-            notNeed = false;
-        } else {
-            notNeed = lastPullDate.equals(date.minusDays(1))
-                    || lastPullDate.getDayOfWeek() == DayOfWeek.FRIDAY;
-        }
-
-        return notNeed;
+        return session().queryOne(stmt, LocalDate.class);
     }
 
 }

@@ -41,8 +41,31 @@ public abstract class DateUtils {
         return time.isAfter(CUTOFF);
     }
 
-    public static boolean isNeedSavePullLog(LocalDateTime now) {
-        return isWeekend(now.toLocalDate()) || isAfterMarketClose(now.toLocalTime());
+
+    public static boolean isNotNeedSavePullLog(LocalDate date) {
+        final LocalDateTime now = LocalDateTime.now();
+        final LocalDate today = now.toLocalDate();
+        return today.equals(date)
+                && (isWeekend(today) || !isAfterMarketClose(now.toLocalTime()));
+    }
+
+    public static boolean isNotNeedPullData(@Nullable LocalDate lastPullDate, LocalDate date) {
+        final boolean notNeed;
+
+        if (lastPullDate == null) {
+            notNeed = false;
+        } else if (lastPullDate.equals(date)) {
+            notNeed = true;
+        } else if (date.isAfter(lastPullDate)) {
+            notNeed = false;
+        } else if (!DateUtils.isWeekend(date)) {
+            notNeed = false;
+        } else {
+            notNeed = lastPullDate.equals(date.minusDays(1))
+                    || lastPullDate.getDayOfWeek() == DayOfWeek.FRIDAY;
+        }
+
+        return notNeed;
     }
 
     public static boolean isWeekdayAfterLastTradeDate(LocalDate date, @Nullable LocalDate lastTradeDate) {

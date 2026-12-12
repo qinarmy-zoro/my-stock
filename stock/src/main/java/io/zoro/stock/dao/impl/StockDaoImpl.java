@@ -135,12 +135,12 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
 
 
     @Override
-    public List<Stock> queryStocksForCandleSync() {
+    public List<Stock> queryStockForSyncData() {
 
         final Select stmt;
         stmt = SQLs.query()
-                .select(Stock_.id, Stock_.exchange, Stock_.code)
-                .from(Stock_.T, AS, "t")
+                .select(Stock_.id, Stock_.exchange, Stock_.code, Stock_.listingDate)
+                .from(Stock_.T, AS, "s")
                 .where(Stock_.status.notEqual(SQLs::literal, StockStatus.UNKNOWN))
                 .and(Stock_.listingDate.isNotNull())
                 .and(Stock_.listingDate.lessEqual(SQLs::literal, LocalDate.now()))

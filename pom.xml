@@ -23,6 +23,7 @@
         <postgresql.version>42.7.14</postgresql.version>
         <jackson.version>2.21.3</jackson.version>
         <jspecify.version>1.0.0</jspecify.version>
+        <minio.version>8.5.17</minio.version>
     </properties>
 
     <dependencyManagement>
@@ -102,6 +103,12 @@
                 <groupId>org.postgresql</groupId>
                 <artifactId>postgresql</artifactId>
                 <version>${postgresql.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.minio</groupId>
+                <artifactId>minio</artifactId>
+                <version>${minio.version}</version>
             </dependency>
 
             <dependency>

@@ -1,5 +1,6 @@
 package io.zoro.stock;
 
+import io.zoro.stock.runner.DataPullRunner;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /// Spring 集成测试的公共基类。

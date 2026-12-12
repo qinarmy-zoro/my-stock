@@ -1,13 +1,13 @@
 package io.zoro.stock.service.impl;
 
 import io.army.spring.sync.TransactionTemplate;
-import io.zoro.stock.dao.StockDao;
 import io.zoro.stock.dao.StockSuspensionDao;
 import io.zoro.stock.dao.StockSuspensionSyncDao;
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockSuspension;
 import io.zoro.stock.domain.StockSuspensionSync;
+import io.zoro.stock.service.StockService;
 import io.zoro.stock.service.StockSuspensionService;
 import io.zoro.stock.support.AkSuspensionInfo;
 import io.zoro.stock.support.AkToolsClient;
@@ -15,6 +15,7 @@ import io.zoro.stock.support.StockKeys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.EnvironmentAware;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -43,7 +44,7 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
 
     private final AkToolsClient akToolsClient;
 
-    private final StockDao stockDao;
+    private final StockService stockService;
 
     private final StockSuspensionDao suspensionDao;
 
@@ -52,12 +53,12 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
     private Environment env;
 
     public StockSuspensionServiceImpl(TransactionTemplate transactionTemplate, AkToolsClient akToolsClient,
-                                      StockDao stockDao, StockSuspensionDao suspensionDao,
+                                      @Lazy StockService stockService, StockSuspensionDao suspensionDao,
                                       StockSuspensionSyncDao syncDao) {
         super(transactionTemplate);
 
         this.akToolsClient = akToolsClient;
-        this.stockDao = stockDao;
+        this.stockService = stockService;
         this.suspensionDao = suspensionDao;
         this.syncDao = syncDao;
     }
@@ -91,27 +92,16 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
         }
 
         final Map<String, Stock> stocks;
-        stocks = this.transactionTemplate.executeSingleNonNull(true,
-                _ -> this.stockDao.queryStockMap());
+        stocks = this.stockService.queryStockMap();
 
         for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
             syncOneDate(date, stocks);
         } // loop
     }
 
-    /// @see StockSuspensionServiceImpl#syncTodaySuspensions
-    private static LocalDate endDate() {
-        final LocalDate today;
-        today = LocalDate.now();
-
-        final LocalDate endDate;
-        if (LocalTime.now().isBefore(SYNC_CUTOFF)) {
-            endDate = today.minusDays(1);
-        } else {
-            endDate = today;
-        }
-
-        return endDate;
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.env = environment;
     }
 
     /// @see StockSuspensionServiceImpl#syncTodaySuspensions
@@ -144,6 +134,21 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
         completed.id = date;
 
         this.syncDao.batchSaveWithOnConflictDoNothing(List.of(completed));
+    }
+
+    /// @see StockSuspensionServiceImpl#syncTodaySuspensions
+    private static LocalDate endDate() {
+        final LocalDate today;
+        today = LocalDate.now();
+
+        final LocalDate endDate;
+        if (LocalTime.now().isBefore(SYNC_CUTOFF)) {
+            endDate = today.minusDays(1);
+        } else {
+            endDate = today;
+        }
+
+        return endDate;
     }
 
     /// @see StockSuspensionServiceImpl#syncOneDate
@@ -179,12 +184,6 @@ public class StockSuspensionServiceImpl extends ArmyBaseService implements Stock
 
 
         return suspension;
-    }
-
-
-    @Override
-    public void setEnvironment(Environment environment) {
-        this.env = environment;
     }
 
 }

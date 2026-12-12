@@ -1,13 +1,15 @@
 package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.PullType;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
 public interface DataPullLogDao extends BaseDao {
 
-    boolean existsPullLog(LocalDate date, PullType pullType);
+    boolean existsPullLog(PullType pullType);
 
-    boolean notNeedPull(LocalDate date, PullType pullType);
+    @Nullable
+    LocalDate lastDateOfDate(LocalDate date, PullType pullType);
 
 }

@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Objects;
 
 /// 东方财富 `stock_zh_a_hist_em` 返回的一行日线数据。
 ///
@@ -78,5 +79,11 @@ public class AkDailyCandleInfo {
     ///
     /// 官方列名：`换手率`；官方类型：`float`。
     public @Nullable BigDecimal turnoverRate;
+
+
+    public LocalDate getDate() {
+        return Objects.requireNonNull(this.date);
+    }
+
 
 }

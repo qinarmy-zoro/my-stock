@@ -2,12 +2,12 @@ package io.zoro.stock.service.impl;
 
 import io.army.spring.sync.TransactionTemplate;
 import io.zoro.stock.dao.StockCandleDao;
-import io.zoro.stock.dao.StockDao;
 import io.zoro.stock.domain.PullType;
 import io.zoro.stock.domain.Stock;
 import io.zoro.stock.domain.StockCandle;
 import io.zoro.stock.service.DataPullLogService;
 import io.zoro.stock.service.StockCandleService;
+import io.zoro.stock.service.StockService;
 import io.zoro.stock.support.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +26,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
 
     private static final Logger LOG = LoggerFactory.getLogger(StockCandleServiceImpl.class);
 
-    private final StockDao stockDao;
+    private final StockService stockService;
 
     private final StockCandleDao candleDao;
 
@@ -35,12 +35,12 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
     private final AkToolsClient akToolsClient;
 
     public StockCandleServiceImpl(TransactionTemplate transactionTemplate,
-                                  StockDao stockDao, StockCandleDao candleDao,
+                                  StockService stockService, StockCandleDao candleDao,
                                   DataPullLogService dataPullLogService,
                                   AkToolsClient akToolsClient) {
         super(transactionTemplate);
 
-        this.stockDao = stockDao;
+        this.stockService = stockService;
         this.candleDao = candleDao;
         this.dataPullLogService = dataPullLogService;
         this.akToolsClient = akToolsClient;
@@ -67,8 +67,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         endDate = DateUtils.lastCompletedTradeDate();
 
         final List<Stock> stocks;
-        stocks = this.transactionTemplate.executeSingleNonNull(true,
-                _ -> this.stockDao.queryStocksForCandleSync());
+        stocks = this.stockService.queryStockForSyncData();
 
         for (Stock stock : stocks) {
             syncOneStock(stock, endDate);

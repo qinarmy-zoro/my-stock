@@ -71,6 +71,28 @@ public class StockSuspensionDaoImpl extends ArmyBaseDao implements StockSuspensi
         session.update(stmt);
     }
 
+    @Override
+    public List<Long> queryActiveStockIds(LocalDate date) {
+        final Select stmt;
+        stmt = SQLs.query()
+                .select(StockSuspension_.stockId)
+                .from(StockSuspension_.T, AS, "t")
+                .where(StockSuspension_.suspendStartDate.lessEqual(date))
+                .and(StockSuspension_.suspendEndDate.isNull()
+                        .or(StockSuspension_.suspendEndDate.greaterEqual(date)))
+                .and(SQLs.notExists(SQLs.subQuery()
+                        .select(StockSuspension_.stockId)
+                        .from(StockSuspension_.T, AS, "n")
+                        .where(StockSuspension_.stockId.equal(SQLs.field("t", StockSuspension_.stockId)))
+                        .and(StockSuspension_.suspendStartDate.greater(
+                                SQLs.field("t", StockSuspension_.suspendStartDate)))
+                        .asQuery()))
+                .groupBy(StockSuspension_.stockId)
+                .asQuery();
+
+        return session().queryList(stmt, Long.class);
+    }
+
     /// 同一批次内按唯一键去重，保留第一条，并用后面的非空结束日补齐。
     ///
     /// PostgreSQL 的 `ON CONFLICT DO UPDATE` 不允许同一命令里出现两条相同冲突键，
@@ -105,28 +127,6 @@ public class StockSuspensionDaoImpl extends ArmyBaseDao implements StockSuspensi
         }
 
         return item.source + "|" + owner + "|" + item.suspendStartDate;
-    }
-
-    @Override
-    public List<Long> queryActiveStockIds(LocalDate date) {
-        final Select stmt;
-        stmt = SQLs.query()
-                .select(StockSuspension_.stockId)
-                .from(StockSuspension_.T, AS, "t")
-                .where(StockSuspension_.suspendStartDate.lessEqual(date))
-                .and(StockSuspension_.suspendEndDate.isNull()
-                        .or(StockSuspension_.suspendEndDate.greaterEqual(date)))
-                .and(SQLs.notExists(SQLs.subQuery()
-                        .select(StockSuspension_.stockId)
-                        .from(StockSuspension_.T, AS, "n")
-                        .where(StockSuspension_.stockId.equal(SQLs.field("t", StockSuspension_.stockId)))
-                        .and(StockSuspension_.suspendStartDate.greater(
-                                SQLs.field("t", StockSuspension_.suspendStartDate)))
-                        .asQuery()))
-                .groupBy(StockSuspension_.stockId)
-                .asQuery();
-
-        return session().queryList(stmt, Long.class);
     }
 
 }

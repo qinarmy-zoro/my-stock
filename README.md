@@ -15,10 +15,11 @@
 - 退市股票快照同步
 - 股票状态更新
 - 东方财富不复权日 K 线同步
+- 公告同步：巨潮资讯公告列表 → PDF 下载 → SHA-256 → MinIO
 
 日 K 线接口限流时，会自动切换到腾讯行情接口。
 
-> 本项目不再包含 MinIO、公告 PDF、公司资料、板块、行业等旧功能。README 只按当前代码写。
+> 本项目包含公告 PDF 与 MinIO 对象存储；公司资料、板块、行业等旧功能不再包含。
 
 ## 技术栈
 
@@ -30,6 +31,7 @@
 | PostgreSQL  | 18                     |
 | Maven       | 3.9+                   |
 | AKTools     | 基于 AKShare 的 HTTP 数据服务 |
+| MinIO       | 公告 PDF 对象存储            |
 
 数据库访问层完全使用 Army：
 
@@ -49,14 +51,14 @@ my-stock/
     └── src/
         ├── main/java/io/zoro/stock/
         │   ├── StockApp.java       启动类
-        │   ├── DataPullRunner.java 启动后自动拉数据
-        │   ├── config/             Army 数据源/事务配置
+        │   ├── runner/DataPullRunner.java 启动后自动拉数据
+        │   ├── config/             Army 数据源/事务和 MinIO 配置
         │   ├── domain/             数据库实体
         │   ├── dao/                DAO 接口与 Army 实现
         │   ├── service/            同步业务编排
-        │   └── support/            AKTools 客户端和工具类
+        │   └── support/            AKTools、MinIO、CNINFO PDF 工具
         ├── main/resources/
-        │   ├── application.yaml    数据库、AKTools 配置
+        │   ├── application.yaml    数据库、AKTools、MinIO 配置
         │   ├── command.txt         启动 AKTools 的命令
         │   └── AkTool.http         常用 AKTools 接口示例
         └── test/java/               DAO/Service 集成测试
@@ -318,6 +320,69 @@ stock:
 
 ---
 
+## 第 3.1 步：启动 MinIO（公告 PDF 需要）
+
+公告同步会把 PDF 上传到 MinIO；没有 MinIO 时，股票和 K 线仍能同步，但公告文件无法保存。
+
+### 3.1.1 使用 Docker 启动
+
+```bash
+docker run -d --name stock-minio \
+  -p 9000:9000 \
+  -p 9001:9001 \
+  -e MINIO_ROOT_USER=minioadmin \
+  -e MINIO_ROOT_PASSWORD=minioadmin123 \
+  -v stock-minio-data:/data \
+  minio/minio:latest server /data --console-address ":9001"
+```
+
+验证 API：
+
+```bash
+curl -f http://127.0.0.1:9000/minio/health/live
+```
+
+返回成功（HTTP 200）即可。
+
+浏览器打开控制台：
+
+```text
+http://127.0.0.1:9001
+```
+
+用 `minioadmin / minioadmin123` 登录。
+
+> 如果本机已经有 MinIO，不要重复启动。先确认它的 API 端口、access-key、secret-key，再与下面的配置保持一致。
+
+### 3.1.2 配置 MinIO
+
+打开：
+
+```text
+stock/src/main/resources/application.yaml
+```
+
+确认：
+
+```yaml
+stock:
+  minio:
+    endpoint: http://127.0.0.1:9000
+    access-key: minioadmin
+    secret-key: minioadmin123
+    bucket: stock
+```
+
+说明：
+
+- `endpoint` 是 MinIO API 地址，不是控制台地址
+- 常见端口是 `9000`，控制台是 `9001`；`9090` 没有监听时不能上传
+- `bucket` 不需要手动创建，应用第一次上传时会自动创建 `stock`
+
+如果 MinIO 账号不允许自动建桶，先在控制台手动创建 `stock` bucket。
+
+---
+
 ## 第 4 步：编译项目
 
 回到项目根目录：
@@ -363,11 +428,12 @@ ls stock/target/cp.txt
 
 ## 第 6 步：启动项目
 
-确保两个服务都还开着：
+确保三个服务都还开着：
 
 ```text
 终端 A：AKTools，监听 127.0.0.1:18080
 终端 B：PostgreSQL，监听 127.0.0.1:5432
+终端 C：MinIO，API 监听 127.0.0.1:9000
 ```
 
 然后回到项目根目录，执行：
@@ -389,18 +455,16 @@ Started StockApp
 
 ```text
 1. 同步股票主数据
-2. 同步当天停牌/复牌信息
-3. 同步退市股票快照
-4. 更新股票状态
-5. 同步缺失的日 K 线
+2. 同步缺失的日 K 线
+3. 同步公告列表、下载 PDF、上传 MinIO
 ```
 
 这些步骤会按顺序执行。
 
 第一次运行数据量很大，可能需要几分钟到几十分钟；中途不要关闭 AKTools 和 PostgreSQL。
 
-`stock_suspension_sync` 和 `data_pull_log` 会记录已经处理过的日期，下次启动会跳过已完成的部分。K
-线按股票逐只增量同步，已同步到最新交易日的股票不会重复请求。
+`data_pull_log` 和 `stock_disclosure_pull_log` 会记录已经处理过的日期，下次启动会跳过已完成的部分。K
+线按股票逐只增量同步，已同步到最新交易日的股票不会重复请求。公告按股票和公告日期增量同步，同一只股票同一天不会重复拉取。
 
 ### 关于耗时和限流
 
@@ -419,54 +483,6 @@ HTTP 429
 ```
 
 不要反复重启程序来“重试”，否则可能延长限流时间。
-
----
-
-## 第 7 步：验证数据是否写进去了
-
-打开新终端：
-
-```bash
-PGPASSWORD=army123 psql -h 127.0.0.1 -U army_w -d postgres
-```
-
-进入 psql 后执行：
-
-```sql
--- 股票数量
-select count(*) from stock_db.stock;
-
--- 当前停牌股票
-select code, name, status
-from stock_db.stock
-where status = 'STOPT'
-order by code
-limit 20;
-
--- 停牌/复牌记录
-select stock_id, suspend_start_date, suspend_end_date, expected_resume_date
-from stock_db.stock_suspension
-order by suspend_start_date desc
-limit 20;
-
--- 日 K 线数量
-select count(*) from stock_db.stock_candle;
-
--- 每只股票最新 K 线
-select stock_id, max(date) as last_date
-from stock_db.stock_candle
-group by stock_id
-order by last_date desc
-limit 20;
-```
-
-退出：
-
-```sql
-\q
-```
-
-只要 `stock`、`stock_suspension`、`stock_candle` 都有数据，就说明整条链路跑通了。
 
 ---
 
@@ -498,6 +514,130 @@ mvn -q -pl stock dependency:build-classpath \
 ```
 
 然后重新启动 `StockApp`。
+
+---
+
+## 公告同步教程
+
+公告同步入口：
+
+```java
+StockDisclosureService#
+
+syncDisclosures()
+```
+
+`DataPullRunner` 在股票主数据和日 K 线之后调用它。
+
+### 1. 同步流程
+
+```text
+data_pull_log（ANNOUNCEMENT）
+  -> 查询待同步股票
+  -> stock_disclosure_pull_log（按股票、日期）
+  -> AKTools stock_zh_a_disclosure_report_cninfo
+  -> stock_disclosure_download_record（先落一条待下载记录）
+  -> 下载巨潮 PDF
+  -> 计算 SHA-256
+  -> 上传 MinIO
+  -> stock_disclosure（成功解析出的公告）
+```
+
+### 2. 增量范围
+
+每只股票：
+
+```text
+最新一条公告日期 -> startDate
+没有公告时使用 stock.listing_date
+endDate = 今天
+```
+
+起始日期使用最新公告日期本身，不额外加一天，这样同一天新增或修正的公告也能再次拉到。
+
+完成一只股票后写入：
+
+```text
+stock_disclosure_pull_log(stock_id, date)
+```
+
+### 3. 表与唯一键
+
+| 表                                  | 作用      | 唯一键                                        |
+|------------------------------------|---------|--------------------------------------------|
+| `stock_disclosure`                 | 公告主记录   | `(stock_id, file_hash, announcement_date)` |
+| `stock_disclosure_pull_log`        | 单股票拉取日志 | `(stock_id, date)`                         |
+| `stock_disclosure_download_record` | 公告下载记录  | `(stock_id, announcement_date, url)`       |
+
+`stock_disclosure_download_record` 在下载前就会插入，初始 `file_hash` 和 `object_path` 为 `null`；下载并上传成功后回填。
+
+### 4. MinIO 对象路径
+
+```text
+disclosure/{exchange}/{code}/{yyyyMMdd}/{sha256}.pdf
+```
+
+例如：
+
+```text
+disclosure/sh/600000/20261209/9130a7de...d4622.pdf
+```
+
+PDF 内容相同会得到相同 SHA-256，因此对象路径相同，不会重复上传。
+
+### 5. 失败时会发生什么
+
+下载失败：
+
+```text
+fileHash   = null
+objectPath = null
+```
+
+该公告不会生成 `stock_disclosure`，但会在 `stock_disclosure_download_record` 留一条记录。
+
+上传失败：
+
+```text
+fileHash   = 有值
+objectPath = null
+```
+
+日志会记录具体的下载或上传异常；不会因为单条公告失败中断其它股票。
+
+排查：
+
+```sql
+select stock_id, announcement_date, title, url, file_hash, object_path
+from stock_db.stock_disclosure_download_record
+where file_hash is null
+   or object_path is null
+order by announcement_date desc;
+```
+
+### 6. 公告相关日志
+
+应用日志关键字：
+
+```text
+调用 AKTOOL 获取 ... 公告
+从数据源下载 公告
+MinIO 上传
+disclosure sync failed
+```
+
+如果看到：
+
+```text
+CNINFO PDF download failed
+```
+
+重点检查：
+
+1. 巨潮公告链接是否可访问
+2. PDF 地址是否为 `static.cninfo.com.cn`
+3. 网络是否能访问巨潮
+4. 该公告是否已经被删除或变更
 
 ---
 
@@ -630,17 +770,81 @@ select count(*) from stock_db.stock;
 
 如果股票表都是空的，问题在 AKTools 或股票列表同步；如果股票表有数据但 K 线为空，问题在 K 线同步或限流。
 
+### 10. `Connection refused` 连接 9000
+
+MinIO 没启动，或端口不是 `9000`。
+
+```bash
+curl -f http://127.0.0.1:9000/minio/health/live
+```
+
+Docker：
+
+```bash
+docker ps | grep minio
+docker start stock-minio
+```
+
+如果容器映射的是别的端口，`application.yaml` 的 `stock.minio.endpoint` 必须同步修改。
+
+### 11. 公告上传失败 / bucket 不存在
+
+检查：
+
+```bash
+curl -f http://127.0.0.1:9000/minio/health/live
+```
+
+确认 `application.yaml` 中的：
+
+```yaml
+stock:
+  minio:
+    endpoint: http://127.0.0.1:9000
+    access-key: minioadmin
+    secret-key: minioadmin123
+    bucket: stock
+```
+
+与 MinIO 容器一致。
+
+应用会自动创建 `stock` bucket；如果账号没有建桶权限，在 MinIO 控制台手动创建。
+
+### 12. `CNINFO PDF download failed`
+
+说明公告列表拿到了，但 PDF 下载失败。
+
+排查顺序：
+
+```text
+1. 公告 URL 是否仍可访问
+2. 巨潮 static.cninfo.com.cn 是否可访问
+3. 是否被网络/代理拦截
+4. 公告是否已删除或链接变更
+```
+
+失败记录会保留在：
+
+```sql
+select stock_id, announcement_date, title, url, file_hash, object_path
+from stock_db.stock_disclosure_download_record
+where file_hash is null or object_path is null
+order by announcement_date desc;
+```
+
 ---
 
 ## 当前数据来源
 
-| 数据             | 来源                        |
-|----------------|---------------------------|
-| 股票列表           | AKShare（上交所、深交所、北交所）      |
-| 停牌/复牌          | 东方财富 `stock_tfp_em`       |
-| 退市股票           | 上交所、深交所退市列表               |
-| 日 K 线          | 东方财富 `stock_zh_a_hist_em` |
-| K 线限流 fallback | 腾讯 `stock_zh_a_hist_tx`   |
+| 数据             | 来源                                                  |
+|----------------|-----------------------------------------------------|
+| 股票列表           | AKShare（上交所、深交所、北交所）                                |
+| 停牌/复牌          | 东方财富 `stock_tfp_em`                                 |
+| 退市股票           | 上交所、深交所退市列表                                         |
+| 日 K 线          | 东方财富 `stock_zh_a_hist_em`                           |
+| K 线限流 fallback | 腾讯 `stock_zh_a_hist_tx`                             |
+| 公告列表           | AKShare `stock_zh_a_disclosure_report_cninfo`（巨潮资讯） |
+| 公告 PDF         | 巨潮资讯 `static.cninfo.com.cn`                         |
 
 所有日 K 线都保存**不复权真实价格**，不保存前复权/后复权数据。
 

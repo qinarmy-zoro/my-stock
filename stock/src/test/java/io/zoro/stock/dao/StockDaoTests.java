@@ -119,7 +119,7 @@ public class StockDaoTests extends DaoTestSupport {
     }
 
     @Test
-    public void queryStocksForCandleSync(@Autowired StockDao dao,
+    public void queryStockForSyncData(@Autowired StockDao dao,
                                          @Autowired StockDelistedDao delistedDao) {
         final LocalDate today;
         today = LocalDate.now();
@@ -149,7 +149,7 @@ public class StockDaoTests extends DaoTestSupport {
         delistedDao.batchSaveWithOnConflictDoNothing(List.of(futureDelistedRow));
 
         final List<Stock> stocks;
-        stocks = dao.queryStocksForCandleSync();
+        stocks = dao.queryStockForSyncData();
         assertTrue(stocks.stream().anyMatch(item -> item.id == normal.id),
                 "a normal listed stock must be selected");
         assertTrue(stocks.stream().anyMatch(item -> item.id == futureDelisted.id),

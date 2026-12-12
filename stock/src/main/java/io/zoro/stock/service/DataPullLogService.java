@@ -6,7 +6,7 @@ import java.time.LocalDate;
 
 public interface DataPullLogService extends BaseService {
 
-    boolean existsPullLog(LocalDate date, PullType pullType);
+    boolean existsPullLog(PullType pullType);
 
     boolean notNeedPull(LocalDate date, PullType pullType);
 

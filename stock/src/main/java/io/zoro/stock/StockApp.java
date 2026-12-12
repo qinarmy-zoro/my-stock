@@ -1,6 +1,7 @@
 package io.zoro.stock;
 
 import io.zoro.stock.support.AkToolsProperties;
+import io.zoro.stock.support.MinioProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -11,7 +12,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 /// - 使用数据源（Army + PostgreSQL）启动 Spring Boot
 
 @SpringBootApplication
-@EnableConfigurationProperties(AkToolsProperties.class)
+@EnableConfigurationProperties({AkToolsProperties.class, MinioProperties.class})
 public class StockApp {
 
     static void main(String[] args) {
