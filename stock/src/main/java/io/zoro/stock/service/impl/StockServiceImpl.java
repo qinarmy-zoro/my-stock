@@ -11,6 +11,8 @@ import io.zoro.stock.service.StockService;
 import io.zoro.stock.service.StockSuspensionService;
 import io.zoro.stock.support.AkStockInfo;
 import io.zoro.stock.support.AkToolsClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,6 +26,8 @@ import java.util.List;
 /// 同步股票主数据以及由之派生的停牌/退市状态。
 @Service("stockSyncService")
 public class StockServiceImpl extends ArmyBaseService implements StockService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(StockServiceImpl.class);
 
     private final StockDao stockDao;
 
