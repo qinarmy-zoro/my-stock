@@ -2,9 +2,11 @@ package io.zoro.stock.support;
 
 import io.minio.*;
 import io.zoro.stock.domain.Exchange;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
@@ -32,7 +34,7 @@ public class MinioDisclosureStorage implements DisclosureStorage {
 
     @Override
     public String upload(Exchange exchange, String code, LocalDate announcementDate,
-                         String fileHash, byte[] content) {
+                         String fileHash, byte[] content, @Nullable String contentType) {
         ensureBucket();
 
         final String objectName;
@@ -55,17 +57,24 @@ public class MinioDisclosureStorage implements DisclosureStorage {
             // 对象不存在时继续上传；其它错误由 putObject 最终暴露。
         }
 
+        final String putContentType;
+        if (StringUtils.hasText(contentType)) {
+            putContentType = contentType;
+        } else {
+            putContentType = "application/pdf";
+        }
+
         final PutObjectArgs args;
         args = PutObjectArgs.builder()
                 .bucket(this.properties.bucket)
                 .object(objectName)
-                .contentType("application/pdf")
+                .contentType(putContentType)
                 .stream(new ByteArrayInputStream(content), content.length, -1)
                 .build();
 
         try {
             this.minioClient.putObject(args);
-            LOG.debug("MinIO 上传: {} 完成", objectName);
+            LOG.debug("MinIO 上传: {} 完成, Content-Type: {}", objectName, contentType);
         } catch (Exception e) {
             removeQuietly(objectName, e);
             throw new IllegalStateException(String.format("MinIO upload failed: %s", objectName), e);

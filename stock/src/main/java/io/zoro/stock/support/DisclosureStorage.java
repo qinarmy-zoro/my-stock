@@ -1,6 +1,7 @@
 package io.zoro.stock.support;
 
 import io.zoro.stock.domain.Exchange;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
@@ -16,8 +17,9 @@ public interface DisclosureStorage {
     /// @param announcementDate 公告日期
     /// @param fileHash         PDF 的 SHA-256
     /// @param content          PDF 内容
+    /// @param contentType      下载响应中的 Content-Type
     /// @return bucket 内的对象路径
     String upload(Exchange exchange, String code, LocalDate announcementDate,
-                  String fileHash, byte[] content);
+                  String fileHash, byte[] content, @Nullable String contentType);
 
 }

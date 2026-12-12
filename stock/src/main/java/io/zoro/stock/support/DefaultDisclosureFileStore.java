@@ -29,6 +29,7 @@ public class DefaultDisclosureFileStore implements DisclosureFileStore {
                     row.exchange, row.code, row.announcementDate, row.url);
 
             pdf = this.pdfHasher.download(row.url, row.announcementDate);
+            row.contentType = pdf.contentType();
 
             LOG.debug("从数据源下载 公告: {} {} 公告日[{}] {} 完成，SHA-256[{}]",
                     row.exchange, row.code, row.announcementDate, row.url, pdf.sha256());
@@ -41,7 +42,7 @@ public class DefaultDisclosureFileStore implements DisclosureFileStore {
         final String objectName;
         try {
             objectName = this.disclosureStorage.upload(row.exchange, row.code,
-                    row.announcementDate, pdf.sha256(), pdf.content());
+                    row.announcementDate, pdf.sha256(), pdf.content(), pdf.contentType());
         } catch (RuntimeException e) {
             LOG.warn("上传公告到对象存储失败: {} {} 公告日[{}] SHA-256[{}]",
                     row.exchange, row.code, row.announcementDate, pdf.sha256(), e);

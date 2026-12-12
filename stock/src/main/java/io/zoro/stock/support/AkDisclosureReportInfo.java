@@ -2,6 +2,7 @@ package io.zoro.stock.support;
 
 import io.zoro.stock.domain.Exchange;
 import io.zoro.stock.domain.Source;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 
@@ -40,6 +41,11 @@ public class AkDisclosureReportInfo {
     ///
     /// 官方列名：`公告链接`。
     public String url;
+
+    /// 下载公告 PDF 时响应头中的 Content-Type。
+    ///
+    /// 数据源本身不返回该字段，由下载阶段回填。
+    public @Nullable String contentType;
 
 
     public LocalDate getAnnouncementDate() {

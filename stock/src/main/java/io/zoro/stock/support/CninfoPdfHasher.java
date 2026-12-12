@@ -1,5 +1,7 @@
 package io.zoro.stock.support;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDate;
 
 /// 巨潮公告 PDF 下载与哈希接口。
@@ -13,8 +15,8 @@ public interface CninfoPdfHasher {
     /// @throws IllegalStateException 链接无法解析、下载失败或 PDF 为空时抛出
     PdfContent download(String detailUrl, LocalDate announcementDate);
 
-    /// 下载后的 PDF 内容及其 SHA-256。
-    record PdfContent(byte[] content, String sha256) {
+    /// 下载后的 PDF 内容、SHA-256 和响应 Content-Type。
+    record PdfContent(byte[] content, String sha256, @Nullable String contentType) {
     }
 
 }

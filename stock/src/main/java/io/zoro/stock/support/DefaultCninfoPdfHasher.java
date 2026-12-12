@@ -71,8 +71,11 @@ public class DefaultCninfoPdfHasher implements CninfoPdfHasher {
                 throw new IllegalStateException(String.format("CNINFO PDF is empty: %s", pdfUri));
             }
 
+            final String contentType;
+            contentType = response.headers().firstValue("Content-Type").orElse(null);
+
             return new CninfoPdfHasher.PdfContent(content,
-                    HexFormat.of().formatHex(digest.digest()));
+                    HexFormat.of().formatHex(digest.digest()), contentType);
         } catch (IOException e) {
             throw new IllegalStateException(String.format("CNINFO PDF download failed: %s", pdfUri), e);
         } catch (InterruptedException e) {
