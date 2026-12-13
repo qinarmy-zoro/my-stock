@@ -75,6 +75,7 @@ public class StockServiceImpl extends ArmyBaseService implements StockService {
         this.delistedService.syncDelistedStocks();
 
         this.transactionTemplate.executeWithoutResult(Isolation.READ_COMMITTED, false, _ -> {
+            this.stockDao.updateNormalStatus();
             this.stockDao.updateSuspensionStatus();
             this.stockDao.updateDelistedStatus();
         });

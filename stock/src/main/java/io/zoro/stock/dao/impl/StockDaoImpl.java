@@ -61,22 +61,36 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
         return result;
     }
 
+
     @Override
-    public long updateDelistedStatus() {
-        final LocalDate today = LocalDate.now();
+    public long updateNormalStatus() {
 
         final Update stmt;
         stmt = Postgres.singleUpdate()
                 .update(Stock_.T, AS, "t")
-                .set(Stock_.status, StockStatus.DELISTED)
-                .set(Stock_.delistingDate, StockDelisted_.delistingDate)
+                .set(Stock_.status, StockStatus.NORMAL)
+                .where(Stock_.status.equal(SQLs::literal, StockStatus.UNKNOWN))
+                .and(Stock_.listingDate.isNotNull())
+                .and(Stock_.listingDate.lessEqual(LocalDate.now()))
+                .asUpdate();
+
+        return session().update(stmt);
+    }
+
+    @Override
+    public long updateDelistedStatus() {
+
+        final Update stmt;
+        stmt = Postgres.singleUpdate()
+                .update(Stock_.T, AS, "t")
+                .set(Stock_.status, SQLs::literal, StockStatus.DELISTED)
+                .set(Stock_.delistingDate, SQLs::literal, StockDelisted_.delistingDate)
                 .from(StockDelisted_.T, AS, "d")
                 .where(Stock_.exchange.equal(StockDelisted_.exchange))
                 .and(Stock_.code.equal(StockDelisted_.code))
-                .and(Stock_.status.notEqual(SQLs::literal, StockStatus.UNKNOWN))
-                .and(Stock_.status.notEqual(SQLs::literal, StockStatus.DELISTED))
+                .and(Stock_.status.notIn(SQLs::rowLiteral, List.of(StockStatus.UNKNOWN, StockStatus.DELISTED)))
                 .and(StockDelisted_.delistingDate.isNotNull())
-                .and(StockDelisted_.delistingDate.lessEqual(SQLs::literal, today))
+                .and(StockDelisted_.delistingDate.lessEqual(SQLs::literal, LocalDate.now()))
                 .asUpdate();
 
         return session().update(stmt);
