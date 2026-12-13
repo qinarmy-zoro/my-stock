@@ -16,4 +16,7 @@ public interface StockDisclosureService extends BaseService {
     @Nullable
     LocalDate queryLatestAnnouncementDate(long stockId);
 
+    @Nullable
+    LocalDate queryStartDateForSync(long stockId, LocalDate endDate);
+
 }

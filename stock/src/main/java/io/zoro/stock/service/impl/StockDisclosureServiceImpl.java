@@ -95,6 +95,12 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
                 _ -> this.disclosureDao.queryLatestAnnouncementDate(stockId));
     }
 
+    @Override
+    public @Nullable LocalDate queryStartDateForSync(long stockId, LocalDate endDate) {
+        return this.transactionTemplate.executeSingle(true,
+                _ -> this.disclosureDao.queryStartDateForSync(stockId, endDate));
+    }
+
     /// @see StockDisclosureServiceImpl#syncDisclosures
     private void syncOneStock(Stock stock, final LocalDate today) {
 
@@ -102,14 +108,11 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
             return;
         }
 
-        final LocalDate latestDate;
-        latestDate = queryLatestAnnouncementDate(stock.id);
-
         final LocalDate startDate;
-        if (latestDate == null) {
-            startDate = stock.listingDate;
-        } else {
-            startDate = latestDate;
+        startDate = queryStartDateForSync(stock.id, today);
+        if (startDate == null) {
+            this.disclosurePullLogService.savePullLogIfNeed(stock.id, today);
+            return;
         }
 
         final List<AkDisclosureReportInfo> rows;

@@ -13,4 +13,7 @@ public interface StockDisclosureDao extends BaseDao {
     @Nullable
     LocalDate queryLatestAnnouncementDate(long stockId);
 
+    @Nullable
+    LocalDate queryStartDateForSync(long stockId, LocalDate endDate);
+
 }
