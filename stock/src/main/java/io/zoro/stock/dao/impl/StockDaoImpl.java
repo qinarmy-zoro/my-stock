@@ -84,7 +84,7 @@ public class StockDaoImpl extends ArmyBaseDao implements StockDao {
         stmt = Postgres.singleUpdate()
                 .update(Stock_.T, AS, "t")
                 .set(Stock_.status, SQLs::literal, StockStatus.DELISTED)
-                .set(Stock_.delistingDate, SQLs::literal, StockDelisted_.delistingDate)
+                .set(Stock_.delistingDate, StockDelisted_.delistingDate)
                 .from(StockDelisted_.T, AS, "d")
                 .where(Stock_.exchange.equal(StockDelisted_.exchange))
                 .and(Stock_.code.equal(StockDelisted_.code))

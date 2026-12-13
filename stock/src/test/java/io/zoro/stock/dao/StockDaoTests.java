@@ -213,4 +213,9 @@ public class StockDaoTests extends DaoTestSupport {
         assertFalse(containsPriced, "stock with issue price must not be listed");
     }
 
+    @Test
+    public void updateNormalStatus(@Autowired StockDao dao) {
+        dao.updateNormalStatus();
+    }
+
 }
