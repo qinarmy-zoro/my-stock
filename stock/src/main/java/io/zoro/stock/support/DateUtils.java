@@ -56,8 +56,6 @@ public abstract class DateUtils {
             notNeed = false;
         } else if (lastPullDate.equals(date)) {
             notNeed = true;
-        } else if (date.isAfter(lastPullDate)) {
-            notNeed = false;
         } else if (!DateUtils.isWeekend(date)) {
             notNeed = false;
         } else {
@@ -68,17 +66,6 @@ public abstract class DateUtils {
         return notNeed;
     }
 
-    public static boolean isWeekdayAfterLastTradeDate(LocalDate date, @Nullable LocalDate lastTradeDate) {
-        if (lastTradeDate == null || lastTradeDate.getDayOfWeek() != DayOfWeek.FRIDAY) {
-            return false;
-        }
-
-        return switch (date.getDayOfWeek()) {
-            case SATURDAY -> date.minusDays(1).equals(lastTradeDate);
-            case SUNDAY -> date.minusDays(2).equals(lastTradeDate);
-            default -> false;
-        };
-    }
 
     public static boolean isWeekend(LocalDate date) {
         final DayOfWeek dayOfWeek;
