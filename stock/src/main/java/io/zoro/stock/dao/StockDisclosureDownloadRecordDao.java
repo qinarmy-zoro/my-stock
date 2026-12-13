@@ -2,6 +2,8 @@ package io.zoro.stock.dao;
 
 import io.zoro.stock.domain.StockDisclosureDownloadRecord;
 
+import java.time.LocalDate;
+
 /// 公告下载记录 DAO。
 public interface StockDisclosureDownloadRecordDao extends BaseDao {
 
@@ -9,5 +11,7 @@ public interface StockDisclosureDownloadRecordDao extends BaseDao {
     ///
     /// @return 受影响行数
     long updateDownStatus(StockDisclosureDownloadRecord record);
+
+    boolean isCompleted(long stockId, String url, LocalDate announcementDate);
 
 }

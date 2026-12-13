@@ -9,9 +9,6 @@ import io.zoro.stock.util.Constant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -65,10 +62,7 @@ public class StockDisclosurePullLogServiceImpl extends ArmyBaseService implement
         pullLog.stockId = stockId;
         pullLog.date = date;
 
-        final TransactionDefinition definition;
-        definition = TransactionTemplate.of(Propagation.REQUIRES_NEW, Isolation.READ_COMMITTED, false);
-
-        this.transactionTemplate.executeWithoutResult(definition,
+        this.transactionTemplate.executeSingleWriteVoidIndependent(
                 _ -> this.disclosurePullLogDao.batchSaveWithOnConflictDoNothing(List.of(pullLog)));
 
         LOG.info("stock {} {} 公告拉取完成, 已插入拉取日志, {}", stockId, date,

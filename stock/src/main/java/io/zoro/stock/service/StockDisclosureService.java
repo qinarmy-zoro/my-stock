@@ -19,4 +19,6 @@ public interface StockDisclosureService extends BaseService {
     @Nullable
     LocalDate queryStartDateForSync(long stockId, LocalDate endDate);
 
+    boolean isCompleted(long stockId, String url, LocalDate announcementDate);
+
 }

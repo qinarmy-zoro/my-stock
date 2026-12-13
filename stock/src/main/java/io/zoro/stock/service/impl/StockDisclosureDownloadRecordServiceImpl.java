@@ -5,11 +5,8 @@ import io.zoro.stock.dao.StockDisclosureDownloadRecordDao;
 import io.zoro.stock.domain.StockDisclosureDownloadRecord;
 import io.zoro.stock.service.StockDisclosureDownloadRecordService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.LocalDate;
 
 /// 公告下载记录服务实现。
 @Service("stockDisclosureDownloadRecordService")
@@ -25,9 +22,8 @@ public class StockDisclosureDownloadRecordServiceImpl extends ArmyBaseService
     }
 
     @Override
-    public long safeUpdateDownStatus(StockDisclosureDownloadRecord record) {
-        final TransactionCallback<Long> action;
-        action = _ -> {
+    public long updateDownStatusIndependent(StockDisclosureDownloadRecord record) {
+        return this.transactionTemplate.executeSingleWriteNonNullIndependent(_ -> {
             final long rowCount;
             rowCount = this.downloadRecordDao.updateDownStatus(record);
             if (rowCount < 1) {
@@ -35,21 +31,14 @@ public class StockDisclosureDownloadRecordServiceImpl extends ArmyBaseService
                 throw new IllegalArgumentException(m);
             }
             return rowCount;
-        };
+        });
 
-        final long rowCount;
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            final TransactionDefinition definition;
-            definition = TransactionTemplate.of(Propagation.REQUIRES_NEW, Isolation.READ_COMMITTED, false);
+    }
 
-            rowCount = this.transactionTemplate.executeNonNull(definition, action);
-        } else {
-            rowCount = this.transactionTemplate.executeSingleNonNull(false, action);
-        }
-
-
-        return rowCount;
-
+    @Override
+    public boolean isCompleted(long stockId, String url, LocalDate announcementDate) {
+        return this.transactionTemplate.executeSingleNonNull(true,
+                _ -> this.downloadRecordDao.isCompleted(stockId, url, announcementDate));
     }
 
     @Override

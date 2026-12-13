@@ -101,6 +101,12 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
                 _ -> this.disclosureDao.queryStartDateForSync(stockId, endDate));
     }
 
+    @Override
+    public boolean isCompleted(long stockId, String url, LocalDate announcementDate) {
+        return this.transactionTemplate.executeSingleNonNull(true,
+                _ -> this.disclosureDao.isCompleted(stockId, url, announcementDate));
+    }
+
     /// @see StockDisclosureServiceImpl#syncDisclosures
     private void syncOneStock(Stock stock, final LocalDate today) {
 
@@ -131,7 +137,7 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
         try {
             final List<StockDisclosureDownloadRecord> recordList;
             recordList = toDownloadRecordList(stock, rows);
-            this.downloadRecordService.safeBatchSaveWithOnConflictDoNothing(recordList);
+            this.downloadRecordService.batchSaveWithOnConflictDoNothingIndependent(recordList);
 
             StockDisclosure disclosure;
             DisclosureFileStore.StoredFile stored;
@@ -144,6 +150,10 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
                 row = rows.get(i);
                 currentRow = row;
                 if (row.title == null || row.announcementDate == null || row.url == null) {
+                    continue;
+                }
+
+                if (isCompleted(stock.id, row.url, row.announcementDate)) {
                     continue;
                 }
 
@@ -160,7 +170,7 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
                 updateDownloadRecord(record);
 
                 disclosure = toDomain(stock, row, stored);
-                safeBatchSaveWithOnConflictDoNothing(List.of(disclosure));
+                batchSaveWithOnConflictDoNothingIndependent(List.of(disclosure));
 
             } // loop
 
@@ -179,7 +189,7 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
     /// @see #syncOneStock(Stock, LocalDate)
     private void updateDownloadRecord(StockDisclosureDownloadRecord record) {
         try {
-            this.downloadRecordService.safeUpdateDownStatus(record);
+            this.downloadRecordService.updateDownStatusIndependent(record);
         } catch (Exception e) {
             LOG.warn(e.getMessage(), e);
         }

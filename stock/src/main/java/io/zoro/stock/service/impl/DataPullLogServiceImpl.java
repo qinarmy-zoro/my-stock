@@ -11,9 +11,6 @@ import io.zoro.stock.util.Constant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -62,10 +59,7 @@ public class DataPullLogServiceImpl extends ArmyBaseService implements DataPullL
         dataPullLog.date = date;
         dataPullLog.pullType = pullType;
 
-        final TransactionDefinition definition;
-        definition = TransactionTemplate.of(Propagation.REQUIRES_NEW, Isolation.READ_COMMITTED, false);
-
-        this.transactionTemplate.executeWithoutResult(definition,
+        this.transactionTemplate.executeSingleWriteVoidIndependent(
                 _ -> this.dataPullLogDao.batchSaveWithOnConflictDoNothing(List.of(dataPullLog)));
 
         LOG.info("{} {} 同步完成,已插入数据拉取日志,{}", pullType.display, date, Constant.AVOID_DUPLICATE_PULL_LOG);

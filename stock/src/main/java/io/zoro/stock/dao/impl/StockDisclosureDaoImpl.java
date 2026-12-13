@@ -116,5 +116,21 @@ public class StockDisclosureDaoImpl extends ArmyBaseDao implements StockDisclosu
         return session().queryOne(stmt, LocalDate.class);
     }
 
+    @Override
+    public boolean isCompleted(long stockId, String url, LocalDate announcementDate) {
+        final Select stmt;
+        stmt = SQLs.query()
+                .select(StockDisclosure_.id)
+                .from(StockDisclosure_.T, AS, "t")
+                .where(StockDisclosure_.stockId.equal(SQLs::literal, stockId))
+                .and(StockDisclosure_.announcementDate.equal(SQLs::literal, announcementDate))
+                .and(StockDisclosure_.url.equal(SQLs::literal, url))
+                .and(StockDisclosure_.objectPath.isNotNull())
+                .limit(CONST_1)
+                .asQuery();
+        return session().queryOne(stmt, Object.class) != null;
+    }
+
+
 
 }

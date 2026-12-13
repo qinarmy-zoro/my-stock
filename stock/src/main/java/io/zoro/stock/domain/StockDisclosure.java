@@ -13,7 +13,8 @@ import java.time.LocalDate;
 /// `(stock_id, announcement_date)` 是普通查询索引，用于按股票和公告日期检索。
 @Table(name = "stock_disclosure",
         indexes = {
-                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"stockId", "fileHash", "announcementDate"})
+                @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"stockId", "fileHash", "announcementDate"}),
+                @Index(name = "${DEFAULT_VALUE}", fieldList = "url")
         },
         comment = "股票信息披露公告")
 public class StockDisclosure extends BaseDomain<StockDisclosure> {

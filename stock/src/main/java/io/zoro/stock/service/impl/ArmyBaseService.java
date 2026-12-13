@@ -31,18 +31,9 @@ public abstract class ArmyBaseService extends ArmySyncBaseService<BaseDao> imple
     }
 
     @Override
-    public <T> void safeBatchSaveWithOnConflictDoNothing(List<T> domainList) {
-        final Consumer<TransactionStatus> action;
-        action = _ -> getDao().batchSaveWithOnConflictDoNothing(domainList);
-
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            final TransactionDefinition definition;
-            definition = TransactionTemplate.of(Propagation.REQUIRES_NEW, Isolation.READ_COMMITTED, false);
-
-            this.transactionTemplate.executeWithoutResult(definition, action);
-        } else {
-            this.transactionTemplate.executeSingleWithoutResult(action);
-        }
+    public <T> void batchSaveWithOnConflictDoNothingIndependent(List<T> domainList) {
+        this.transactionTemplate.executeSingleWriteVoidIndependent(
+                _ -> getDao().batchSaveWithOnConflictDoNothing(domainList));
 
     }
 

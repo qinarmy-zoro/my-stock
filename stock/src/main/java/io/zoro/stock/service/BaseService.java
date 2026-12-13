@@ -14,5 +14,5 @@ public interface BaseService extends SyncBaseService {
     /// 以独立事务保存一条日志。
     <T extends StockLog> void saveLog(T log);
 
-    <T> void safeBatchSaveWithOnConflictDoNothing(List<T> domainList);
+    <T> void batchSaveWithOnConflictDoNothingIndependent(List<T> domainList);
 }
