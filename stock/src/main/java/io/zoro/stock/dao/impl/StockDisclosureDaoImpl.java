@@ -1,7 +1,10 @@
 package io.zoro.stock.dao.impl;
 
 import io.army.criteria.Expression;
+import io.army.criteria.Insert;
+import io.army.criteria.LiteralMode;
 import io.army.criteria.Select;
+import io.army.criteria.impl.Postgres;
 import io.army.criteria.impl.SQLs;
 import io.army.mapping.LocalDateType;
 import io.army.mapping.LongType;
@@ -12,7 +15,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.List;
 
+import static io.army.criteria.impl.Postgres.excluded;
 import static io.army.criteria.impl.SQLs.*;
 
 /// {@link StockDisclosureDao} 的 Army 实现。
@@ -21,6 +26,24 @@ public class StockDisclosureDaoImpl extends ArmyBaseDao implements StockDisclosu
 
     public StockDisclosureDaoImpl(SyncSessionContext sessionContext) {
         super(sessionContext);
+    }
+
+    @Override
+    public void saveDisclosure(StockDisclosure disclosure) {
+        final Insert stmt;
+        stmt = Postgres.singleInsert()
+                .literalMode(LiteralMode.LITERAL)
+                .insertInto(StockDisclosure_.T)
+                .values(List.of(disclosure))
+                .onConflict()
+                .parens(s -> s.space(StockDisclosure_.stockId)
+                        .comma(StockDisclosure_.fileHash)
+                        .comma(StockDisclosure_.announcementDate)
+                ).doUpdate()
+                .set(StockDisclosure_.objectPath, excluded(StockDisclosure_.objectPath))
+                .asInsert();
+
+        session().update(stmt);
     }
 
     @Override
@@ -64,6 +87,7 @@ public class StockDisclosureDaoImpl extends ArmyBaseDao implements StockDisclosu
                                         .select(StockDisclosure_.stockId, StockDisclosure_.announcementDate)
                                         .from(StockDisclosure_.T, AS, "s")
                                         .where(StockDisclosure_.stockId.equal(stockIdExp))
+                                        .and(StockDisclosure_.objectPath.isNotNull())
                                         .orderBy(StockDisclosure_.announcementDate.desc())
                                         .limit(CONST_1)
                                         .asQuery()
@@ -130,7 +154,6 @@ public class StockDisclosureDaoImpl extends ArmyBaseDao implements StockDisclosu
                 .asQuery();
         return session().queryOne(stmt, Object.class) != null;
     }
-
 
 
 }

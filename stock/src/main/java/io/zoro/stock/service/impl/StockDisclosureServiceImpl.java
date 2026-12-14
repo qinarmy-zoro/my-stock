@@ -85,9 +85,11 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
     }
 
     @Override
-    public StockDisclosureDao getDao() {
-        return this.disclosureDao;
+    public void saveDisclosureIndependent(StockDisclosure disclosure) {
+        this.transactionTemplate.executeSingleWriteVoidIndependent(
+                _ -> this.disclosureDao.saveDisclosure(disclosure));
     }
+
 
     @Override
     public @Nullable LocalDate queryLatestAnnouncementDate(long stockId) {
@@ -106,6 +108,12 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
         return this.transactionTemplate.executeSingleNonNull(true,
                 _ -> this.disclosureDao.isCompleted(stockId, url, announcementDate));
     }
+
+    @Override
+    protected StockDisclosureDao getDao() {
+        return this.disclosureDao;
+    }
+
 
     /// @see StockDisclosureServiceImpl#syncDisclosures
     private void syncOneStock(Stock stock, final LocalDate today) {
@@ -170,7 +178,7 @@ public class StockDisclosureServiceImpl extends ArmyBaseService implements Stock
                 updateDownloadRecord(record);
 
                 disclosure = toDomain(stock, row, stored);
-                batchSaveWithOnConflictDoNothingIndependent(List.of(disclosure));
+                saveDisclosureIndependent(disclosure);
 
             } // loop
 
