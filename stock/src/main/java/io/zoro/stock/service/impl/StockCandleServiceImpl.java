@@ -20,7 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/// 从东方财富拉取未复权日 K 线并持久化。
+/// 拉取不复权日 K 线并持久化，来源可能是东方财富或腾讯。
 @Service("stockCandleService")
 public class StockCandleServiceImpl extends ArmyBaseService implements StockCandleService {
 
@@ -121,6 +121,7 @@ public class StockCandleServiceImpl extends ArmyBaseService implements StockCand
         candle = new StockCandle();
 
         candle.stockId = stockId;
+        candle.source = info.source;
         candle.date = info.date;
         candle.open = info.open;
         candle.close = info.close;

@@ -7,14 +7,15 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/// 东方财富 `stock_zh_a_hist_em` 日线行情。
+/// 不复权日线行情。
 ///
 /// 同一只股票、同一交易日只有一条记录；只保存不复权真实价格。
+/// 数据来源可能为东方财富或腾讯。
 @Table(name = "stock_candle",
         indexes = {
                 @Index(name = "${DEFAULT_VALUE}", unique = true, fieldList = {"stockId", "date"})
         },
-        comment = "东方财富日线行情")
+        comment = "日线行情")
 public class StockCandle extends BaseDomain<StockCandle> {
 
     @Generator(value = SNOWFLAKE8,
@@ -24,6 +25,9 @@ public class StockCandle extends BaseDomain<StockCandle> {
 
     @Column(notNull = true, updatable = false, comment = "股票 id")
     public long stockId;
+
+    @Column(notNull = true, updatable = false, defaultValue = "300", comment = "数据来源")
+    public Source source;
 
     @Column(notNull = true, updatable = false, comment = "交易日期")
     public LocalDate date;

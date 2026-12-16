@@ -700,6 +700,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         final AkDailyCandleInfo info;
         info = new AkDailyCandleInfo();
 
+        info.source = Source.TENCENT;
         info.code = code;
         info.exchange = exchange;
         info.date = AkToolsRowReader.date(row, "date");
@@ -731,6 +732,7 @@ public class AkToolsClientImpl implements AkToolsClient {
         final AkDailyCandleInfo info;
         info = new AkDailyCandleInfo();
 
+        info.source = Source.EASTMONEY;
         info.code = AkToolsRowReader.str(row, "股票代码", "代码");
         if (info.code == null) {
             info.code = code;

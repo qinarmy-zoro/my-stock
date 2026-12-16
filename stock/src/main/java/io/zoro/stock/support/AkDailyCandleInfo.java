@@ -1,17 +1,16 @@
 package io.zoro.stock.support;
 
 import io.zoro.stock.domain.Exchange;
+import io.zoro.stock.domain.Source;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 
-/// 东方财富 `stock_zh_a_hist_em` 返回的一行日线数据。
+/// 日线行情的一行数据。
 ///
-/// 官方接口：
-/// [stock_zh_a_hist_em](https://akshare.akfamily.xyz/data/stock/stock.html#id23)。
-///
+/// 支持东方财富 `stock_zh_a_hist_em` 和腾讯 `stock_zh_a_hist_tx`。
 /// 列名与类型来自 AKTools 实际响应；数值缺失时保持 `null`。
 public class AkDailyCandleInfo {
 
@@ -19,6 +18,11 @@ public class AkDailyCandleInfo {
     ///
     /// 官方列名：`股票代码`；官方类型：`str`。
     public @Nullable String code;
+
+    /// 数据来源。
+    ///
+    /// 由请求的行情接口决定：东方财富或腾讯。
+    public Source source;
 
     /// 交易所。
     ///

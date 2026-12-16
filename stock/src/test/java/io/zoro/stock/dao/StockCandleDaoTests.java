@@ -1,9 +1,6 @@
 package io.zoro.stock.dao;
 
-import io.zoro.stock.domain.Stock;
-import io.zoro.stock.domain.StockCandle;
-import io.zoro.stock.domain.StockSuspension;
-import io.zoro.stock.domain.SuspensionSource;
+import io.zoro.stock.domain.*;
 import io.zoro.stock.support.CandleDateRange;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +41,7 @@ public class StockCandleDaoTests extends DaoTestSupport {
         final StockCandle candle;
         candle = new StockCandle();
         candle.stockId = stock.id;
+        candle.source = Source.EASTMONEY;
         candle.date = LocalDate.of(2024, 1, 5);
         candleDao.save(candle);
 
@@ -61,6 +59,7 @@ public class StockCandleDaoTests extends DaoTestSupport {
         final StockCandle nextCandle;
         nextCandle = new StockCandle();
         nextCandle.stockId = other.id;
+        nextCandle.source = Source.EASTMONEY;
         nextCandle.date = LocalDate.of(2024, 1, 6);
         candleDao.save(nextCandle);
 

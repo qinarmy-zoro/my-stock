@@ -98,15 +98,17 @@ public interface AkToolsClient {
     /// @throws AkToolsException 重试耗尽或上游返回非 JSON / 非数组载荷时抛出
     List<AkSuspensionInfo> suspendedStocks(LocalDate date);
 
-    /// 拉取单只股票的东方财富日线行情（akshare `stock_zh_a_hist_em`）。
+    /// 拉取单只股票的不复权日线行情。
     ///
-    /// **功能**：按闭区间 `[startDate, endDate]` 返回日线的开高低收、成交量/额、振幅、
-    /// 涨跌幅、涨跌额和换手率，并映射为 {@link AkDailyCandleInfo}。
+    /// **功能**：优先调用东方财富 `stock_zh_a_hist_em`；触发限流时改用腾讯
+    /// `stock_zh_a_hist_tx`。按闭区间 `[startDate, endDate]` 返回日线的开高低收、
+    /// 成交量/额、振幅、涨跌幅、涨跌额和换手率，并映射为 {@link AkDailyCandleInfo}。
     ///
     /// **注意事项**：
     /// - 上游接口已通过 AKTools `/api/interfaces` 确认存在；
     /// - `code` 传 6 位纯数字代码，不加市场前缀；
     /// - `exchange` 由调用方传入，解析每一行时校验代码前缀与它一致，不一致立即失败；
+    /// - 返回的 {@link AkDailyCandleInfo#source} 标识实际数据源；
     /// - 固定返回不复权数据，即每个交易日的真实成交价；
     /// - 东财接口有频率限制，批量拉取应控制并发和调用量。
     ///
